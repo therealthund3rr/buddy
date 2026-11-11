@@ -1,0 +1,63 @@
+/*
+ * Buddy's visual base: every colour, font and radius lives here, so a rebrand changes this one file.
+ * Palette "agrumi" (chosen by the author): warm cream paper, an orange that stands out on a dark taskbar,
+ * a plum ink instead of black, and a water blue used only for hydration. "More friend than medical app."
+ * The orange is too light to be read as text on cream, so there are two accents: `--accent` for
+ * fills (with `--accent-ink` on top of it) and `--accent-text` for words and thin outlines.
+ * Fredoka (rounded, like the mascot) is bundled: no font is fetched at runtime.
+ */
+
+@font-face {
+  font-family: "Fredoka";
+  src: url("/assets/fonts/Fredoka.ttf") format("truetype");
+  font-weight: 300 700;
+  font-stretch: 75% 125%;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: #fbf6ee;
+  --surface: #ffffff;
+  --ink: #2b2340;
+  --muted: #6b6480;
+  --line: #f1e3d0;
+  --accent: #ff8a3d;
+  --accent-ink: #2b2340;
+  --accent-text: #b4500a;
+  --accent-soft: #ffe1c7;
+  --sun: #ffd166;
+  --water: #3aa7d9;
+  --water-soft: #d9eef8;
+  --water-ink: #0c2a3a;
+  --warn: #8a5a00;
+  --error: #b3261e;
+  --ok: #1f7a3e;
+
+  --font-display: "Fredoka", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 22px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1c172b;
+    --surface: #2b2340;
+    --ink: #fbf6ee;
+    --muted: #b8b0cb;
+    --line: #40365c;
+    --accent: #ff8a3d;
+    --accent-ink: #2b2340;
+    --accent-text: #ffa868;
+    --accent-soft: #4b3326;
+    --sun: #e0a93b;
+    --water: #5bbbe6;
+    --water-soft: #1c3a4c;
+    --water-ink: #06202d;
+    --warn: #f0b95a;
+    --error: #ff8a80;
+    --ok: #6fd391;
+  }
+}

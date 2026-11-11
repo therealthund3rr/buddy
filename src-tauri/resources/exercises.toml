@@ -1,0 +1,29 @@
+# Guided stretching: the exercises Buddy walks you through, in order. Edit freely, no change to
+# the code is needed (restart Buddy). Each entry needs a name, the instructions shown beside the
+# mascot (Italian) and how many seconds it lasts (1 to 300). Optional: animation = what the mascot
+# does meanwhile: "shoulders", "neck", "wrists" or "back" (the default if missing or unknown).
+# Plain movement, not medical advice.
+
+[[exercise]]
+name = "Spalle"
+instructions = "Ruota lentamente le spalle all'indietro, poi in avanti. Respira con calma."
+seconds = 20
+animation = "shoulders"
+
+[[exercise]]
+name = "Collo"
+instructions = "Inclina la testa verso la spalla destra, poi verso la sinistra. Piano, senza forzare."
+seconds = 20
+animation = "neck"
+
+[[exercise]]
+name = "Polsi"
+instructions = "Apri e chiudi le mani, poi ruota i polsi in un senso e nell'altro."
+seconds = 15
+animation = "wrists"
+
+[[exercise]]
+name = "Schiena"
+instructions = "Alzati, intreccia le mani sopra la testa e allungati verso l'alto."
+seconds = 20
+animation = "back"

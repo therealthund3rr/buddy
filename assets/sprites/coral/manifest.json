@@ -1,0 +1,166 @@
+{
+  "name": "coral",
+  "states": {
+    "idle": {
+      "fps": 1.3,
+      "repeat": 1,
+      "frames": [
+        "idle-1.svg",
+        "idle-2.svg",
+        "idle-3.svg",
+        "idle-4.svg",
+        "idle-5.svg",
+        "idle-6.svg",
+        "idle-7.svg"
+      ]
+    },
+    "walk": {
+      "fps": 5.88,
+      "repeat": 3,
+      "frames": [
+        "walk-1.svg",
+        "walk-2.svg",
+        "walk-3.svg",
+        "walk-4.svg"
+      ]
+    },
+    "wave": {
+      "fps": 4.55,
+      "repeat": 3,
+      "frames": [
+        "wave-1.svg",
+        "wave-2.svg",
+        "wave-3.svg",
+        "wave-4.svg"
+      ]
+    },
+    "drink": {
+      "fps": 2.56,
+      "repeat": 1,
+      "frames": [
+        "drink-1.svg",
+        "drink-2.svg",
+        "drink-3.svg",
+        "drink-4.svg",
+        "drink-5.svg",
+        "drink-6.svg",
+        "drink-7.svg",
+        "drink-8.svg",
+        "drink-9.svg"
+      ]
+    },
+    "stretch": {
+      "fps": 1.4,
+      "repeat": 1,
+      "frames": [
+        "stretch-1.svg",
+        "stretch-2.svg",
+        "stretch-3.svg",
+        "stretch-4.svg",
+        "stretch-5.svg",
+        "stretch-6.svg",
+        "stretch-7.svg"
+      ]
+    },
+    "stretch_shoulders": {
+      "fps": 1.54,
+      "repeat": 1,
+      "frames": [
+        "stretch_shoulders-1.svg",
+        "stretch_shoulders-2.svg",
+        "stretch_shoulders-3.svg",
+        "stretch_shoulders-4.svg",
+        "stretch_shoulders-5.svg",
+        "stretch_shoulders-6.svg",
+        "stretch_shoulders-7.svg",
+        "stretch_shoulders-8.svg",
+        "stretch_shoulders-9.svg",
+        "stretch_shoulders-10.svg",
+        "stretch_shoulders-11.svg",
+        "stretch_shoulders-12.svg",
+        "stretch_shoulders-13.svg",
+        "stretch_shoulders-14.svg",
+        "stretch_shoulders-15.svg",
+        "stretch_shoulders-16.svg"
+      ]
+    },
+    "stretch_neck": {
+      "fps": 0.56,
+      "repeat": 1,
+      "frames": [
+        "stretch_neck-1.svg",
+        "stretch_neck-2.svg",
+        "stretch_neck-3.svg",
+        "stretch_neck-4.svg",
+        "stretch_neck-5.svg",
+        "stretch_neck-6.svg",
+        "stretch_neck-7.svg",
+        "stretch_neck-8.svg"
+      ]
+    },
+    "stretch_wrists": {
+      "fps": 5.37,
+      "repeat": 1,
+      "frames": [
+        "stretch_wrists-1.svg",
+        "stretch_wrists-2.svg",
+        "stretch_wrists-3.svg",
+        "stretch_wrists-4.svg",
+        "stretch_wrists-5.svg",
+        "stretch_wrists-6.svg",
+        "stretch_wrists-7.svg",
+        "stretch_wrists-8.svg",
+        "stretch_wrists-9.svg",
+        "stretch_wrists-10.svg",
+        "stretch_wrists-11.svg",
+        "stretch_wrists-12.svg",
+        "stretch_wrists-13.svg",
+        "stretch_wrists-14.svg",
+        "stretch_wrists-15.svg",
+        "stretch_wrists-16.svg",
+        "stretch_wrists-17.svg",
+        "stretch_wrists-18.svg",
+        "stretch_wrists-19.svg",
+        "stretch_wrists-20.svg",
+        "stretch_wrists-21.svg",
+        "stretch_wrists-22.svg"
+      ]
+    },
+    "look_far": {
+      "fps": 1.43,
+      "repeat": 2,
+      "frames": [
+        "look_far-1.svg",
+        "look_far-2.svg",
+        "look_far-3.svg",
+        "look_far-4.svg"
+      ]
+    },
+    "sad": {
+      "fps": 1.11,
+      "repeat": 2,
+      "frames": [
+        "sad-1.svg",
+        "sad-2.svg"
+      ]
+    },
+    "happy": {
+      "fps": 5.36,
+      "repeat": 2,
+      "frames": [
+        "happy-1.svg",
+        "happy-2.svg",
+        "happy-3.svg"
+      ]
+    },
+    "sleep": {
+      "fps": 0.71,
+      "repeat": 1,
+      "frames": [
+        "sleep-1.svg",
+        "sleep-2.svg",
+        "sleep-3.svg"
+      ]
+    }
+  }
+}

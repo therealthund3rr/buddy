@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never attach webcam images, screenshots showing your face, a private desktop or personal files.** If a screenshot is needed, crop it to the mascot or the settings window.
+        For security or camera-privacy vulnerabilities, do not use this form: see the Security tab (private reporting).
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 23H2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Buddy version
+      description: From the installer file name or the settings window.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: camera
+    attributes:
+      label: Camera mode
+      options:
+        - Off
+        - Sometimes
+        - Always
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. ...\n2. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Number of monitors, display scale, game or call app in front. If useful, paste lines from camera.log in Buddy's data folder (it is plain text and holds no images).

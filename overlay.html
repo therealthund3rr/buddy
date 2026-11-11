@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Buddy overlay</title>
+    <script type="module" src="/src/overlay/overlay.ts" defer></script>
+  </head>
+
+  <body>
+    <!-- Strict-mode break: one of these pages covers each monitor. The emergency exit is armed first (overlay.ts). -->
+    <main>
+      <div id="mascot"></div>
+      <p id="step"></p>
+      <h1 id="name">Pausa stretching</h1>
+      <p id="instructions"></p>
+      <p id="clock"></p>
+      <p id="total"></p>
+      <div class="exit">
+        <button id="exit" type="button"><span id="fill"></span><span id="exit-label"></span></button>
+        <p id="exit-hint"></p>
+      </div>
+    </main>
+  </body>
+</html>

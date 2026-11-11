@@ -1,0 +1,86 @@
+{
+  "name": "default",
+  "states": {
+    "idle": {
+      "fps": 2,
+      "repeat": 1,
+      "frames": [
+        "idle-1.svg",
+        "idle-2.svg",
+        "idle-3.svg"
+      ]
+    },
+    "walk": {
+      "fps": 6,
+      "repeat": 2,
+      "frames": [
+        "walk-1.svg",
+        "walk-2.svg",
+        "walk-3.svg",
+        "walk-4.svg"
+      ]
+    },
+    "wave": {
+      "fps": 5,
+      "repeat": 2,
+      "frames": [
+        "wave-1.svg",
+        "wave-2.svg",
+        "wave-3.svg"
+      ]
+    },
+    "drink": {
+      "fps": 3,
+      "repeat": 1,
+      "frames": [
+        "drink-1.svg",
+        "drink-2.svg",
+        "drink-3.svg"
+      ]
+    },
+    "stretch": {
+      "fps": 2,
+      "repeat": 1,
+      "frames": [
+        "stretch-1.svg",
+        "stretch-2.svg",
+        "stretch-3.svg"
+      ]
+    },
+    "look_far": {
+      "fps": 3,
+      "repeat": 2,
+      "frames": [
+        "look_far-1.svg",
+        "look_far-2.svg",
+        "look_far-3.svg"
+      ]
+    },
+    "sad": {
+      "fps": 2,
+      "repeat": 2,
+      "frames": [
+        "sad-1.svg",
+        "sad-2.svg"
+      ]
+    },
+    "happy": {
+      "fps": 5,
+      "repeat": 2,
+      "frames": [
+        "happy-1.svg",
+        "happy-2.svg",
+        "happy-3.svg"
+      ]
+    },
+    "sleep": {
+      "fps": 1.5,
+      "repeat": 2,
+      "frames": [
+        "sleep-1.svg",
+        "sleep-2.svg",
+        "sleep-3.svg"
+      ]
+    }
+  }
+}

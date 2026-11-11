@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "Capability for the strict-mode overlay windows (one per monitor)",
+  "windows": ["overlay-*"],
+  "permissions": [
+    "core:default"
+  ]
+}

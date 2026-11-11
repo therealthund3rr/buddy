@@ -1,0 +1,117 @@
+/* Strict-mode overlay: opaque on purpose, nothing from the desktop shows through. Always the dark
+   version of the palette (theme.css): it covers the whole screen. */
+@import "../theme.css";
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background: #1c172b;
+  color: #fbf6ee;
+  font: 20px/1.4 var(--font-text);
+}
+
+main {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+#mascot img,
+#mascot svg {
+  display: block;
+  width: min(36vh, 320px);
+  height: min(36vh, 320px);
+  pointer-events: none;
+}
+
+main p,
+main h1 {
+  margin: 0;
+}
+
+#step {
+  color: #b8b0cb;
+  font-size: 18px;
+}
+
+#name {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 600;
+}
+
+#instructions {
+  max-width: 640px;
+  font-size: 24px;
+}
+
+#clock {
+  margin-top: 8px;
+  color: #ffa868;
+  font-family: var(--font-display);
+  font-size: 84px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#total {
+  color: #b8b0cb;
+  font-size: 16px;
+}
+
+.exit {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+#exit {
+  position: relative;
+  overflow: hidden;
+  min-width: 320px;
+  padding: 12px 20px;
+  border: 1px solid #40365c;
+  border-radius: 999px;
+  background: #2b2340;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Fills from left to right while the button is held. */
+#fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: #ff8a3d;
+  transition: none;
+}
+
+#exit.holding #fill {
+  width: 100%;
+  transition: width var(--hold-ms, 3000ms) linear;
+}
+
+#exit-label {
+  position: relative;
+}
+
+#exit-hint {
+  color: #b8b0cb;
+  font-size: 14px;
+}

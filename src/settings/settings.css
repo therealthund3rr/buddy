@@ -1,0 +1,721 @@
+/* Settings window and first-run guide. Colours, fonts and radii come from ../theme.css. */
+@import "../theme.css";
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.5 var(--font-text);
+}
+
+#app {
+  height: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+h2 {
+  margin: 28px 0 8px;
+  font-size: 18px;
+}
+
+h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+p {
+  margin: 0 0 10px;
+}
+
+.intro {
+  max-width: 46ch;
+  margin-bottom: 22px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.help {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.help.warn {
+  color: var(--warn);
+}
+
+.disclaimer {
+  padding: 12px 14px;
+  background: var(--accent-soft);
+  border-radius: var(--radius-m);
+}
+
+/* Layout: a quiet sidebar and one page at a time. */
+.shell {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  height: 100%;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 10px;
+  border-right: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 18px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.nav-item {
+  padding: 8px 12px;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-s);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background: var(--accent-soft);
+}
+
+.nav-item[aria-current="page"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.content {
+  overflow-y: auto;
+  padding: 28px 32px 40px;
+}
+
+.page {
+  max-width: 520px;
+}
+
+/* Oggi: the glass is the one bold element of the window. */
+.water {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 8px 0 26px;
+}
+
+.glass {
+  flex: none;
+  width: 120px;
+  height: 172px;
+}
+
+.glass-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.glass-water {
+  fill: var(--water);
+  transition: y 0.6s ease, height 0.6s ease;
+}
+
+.glass-shine {
+  stroke: var(--surface);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+.amount {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--water);
+}
+
+.of-goal {
+  margin: 6px 0 16px;
+  color: var(--muted);
+}
+
+.counts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counts li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.counts strong {
+  min-width: 2ch;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.counts li.zero {
+  color: var(--muted);
+}
+
+/* Steppers: − value + , saved at once. */
+.stepper-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stepper-text label {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.stepper-text .help {
+  margin: 2px 0 0;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper-box {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 96px;
+  justify-content: center;
+}
+
+.stepper-value {
+  width: 4.2ch;
+  padding: 2px 0;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.stepper-value:hover,
+.stepper-value:focus {
+  border-bottom-color: var(--line);
+}
+
+.stepper-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.unit,
+.range {
+  color: var(--muted);
+}
+
+/* Buttons. */
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary,
+.wizard-nav button:not(.link):not(.secondary),
+.buttons button:not(.secondary):not(.link) {
+  padding: 9px 18px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+button.primary.water {
+  background: var(--water);
+  color: var(--water-ink);
+}
+
+button.secondary {
+  padding: 8px 16px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+button.round {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+}
+
+button.round:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+button.link {
+  padding: 0;
+  color: var(--accent-text);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Switch: a checkbox drawn as a switch, still a real checkbox for keyboard and screen readers. */
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 12px;
+  cursor: pointer;
+}
+
+.switch-label {
+  flex: 1;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  background: var(--line);
+  border-radius: 999px;
+  transition: background 0.15s;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+
+.switch-input:checked + .switch-track {
+  background: var(--accent);
+}
+
+.switch-input:checked + .switch-track::after {
+  transform: translateX(18px);
+}
+
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Camera section (shared with the guide). */
+.check label,
+.radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+
+.check input,
+.radio input {
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+
+.radio span {
+  display: block;
+}
+
+.radios {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.radios .radio {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.radios .radio:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.subsection {
+  margin-top: 22px;
+}
+
+.facts {
+  margin: 18px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.message {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.message.ok {
+  color: var(--ok);
+}
+
+.message.error {
+  color: var(--error);
+}
+
+.message.info {
+  color: var(--muted);
+}
+
+.rule-sources {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rule-sources summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rule-sources ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+/* First-run guide: a warm stage with the live mascot on top, one question per step below it. */
+.guide {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--paper);
+}
+
+/* The stage: a peach sky, a low sun and a strip of ground the mascot stands on. */
+.guide-stage {
+  position: relative;
+  flex: 0 0 224px;
+  overflow: hidden;
+  background: linear-gradient(var(--accent-soft), color-mix(in srgb, var(--accent-soft) 55%, var(--paper)));
+  border-radius: 0 0 32px 32px;
+}
+
+.guide-stage::before {
+  content: "";
+  position: absolute;
+  top: 26px;
+  right: 54px;
+  width: 132px;
+  height: 132px;
+  background: var(--sun);
+  border-radius: 50%;
+  opacity: 0.75;
+}
+
+.guide-stage::after {
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -64px;
+  height: 104px;
+  background: var(--accent);
+  border-radius: 50%;
+  opacity: 0.28;
+}
+
+.guide-mascot {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 6px;
+  width: 190px;
+  height: 209px;
+  transform: translateX(-50%);
+}
+
+.guide-mascot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.guide-skip {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 18px;
+  font-size: 13px;
+}
+
+.guide-skip.link {
+  color: var(--ink);
+  opacity: 0.7;
+}
+
+.guide-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 34px 22px;
+}
+
+.guide-main h1 {
+  margin-bottom: 10px;
+  font-size: 30px;
+}
+
+.guide-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.guide-body .intro {
+  margin-bottom: 14px;
+}
+
+/* Step 1: the three things Buddy reminds of, each with its own little badge. */
+.promises {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.promises li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px 9px 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  font-size: 15px;
+}
+
+.promises .badge {
+  display: grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  background: var(--accent-soft);
+  border-radius: 12px;
+  color: var(--accent-text);
+}
+
+.promises .badge.blue {
+  background: var(--water-soft);
+  color: var(--water);
+}
+
+.promises .badge svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Step 4: how to use the mascot. */
+.how {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how li {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.how strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.dots {
+  display: flex;
+  gap: 6px;
+}
+
+.dots span {
+  width: 8px;
+  height: 8px;
+  background: var(--line);
+  border-radius: 50%;
+  transition: width 0.2s ease;
+}
+
+.dots span[aria-current="step"] {
+  width: 24px;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.wizard-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 16px;
+}
+
+.guide .wizard-nav button:not(.link):not(.secondary) {
+  padding: 11px 26px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 60%, var(--ink));
+}
+
+.guide .wizard-nav button:not(.link):not(.secondary):active {
+  box-shadow: none;
+  transform: translateY(3px);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Error page (no guidelines). */
+.card {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.error-card h1 {
+  color: var(--error);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-water,
+  .switch-track,
+  .switch-track::after {
+    transition: none;
+  }
+}
+
+/* A slim scrollbar for the one step that is longer than the window (the camera choice). */
+.guide-body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}

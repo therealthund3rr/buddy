@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an idea
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Buddy stays local: no account, no server, no telemetry, no saved camera images. Ideas that need any of these will not be accepted.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Buddy to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: textarea
+    id: health
+    attributes:
+      label: Health source (if it concerns a reminder or a limit)
+      description: Health values need a real source, see CONTRIBUTING.md.

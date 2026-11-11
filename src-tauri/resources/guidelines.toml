@@ -1,0 +1,224 @@
+# Buddy health guidelines. The ONLY place health values live (spec section 9).
+# Every rule has: a default, an allowed range, and the real sources it comes from.
+# Each source records the organisation, the page title, the URL, the date it was checked and a
+# short quote of what the page actually says (copied from the page as opened, not from memory).
+#
+# Where a source does NOT support a value, the rule says so in `discrepancy` or in `basis` instead
+# of citing something it does not say. The app shows general wellness advice, not medical advice.
+
+schema_version = 1
+
+[general]
+# Minutes of no keyboard/mouse input after which the user counts as having left the desk:
+# every counter restarts. DESIGN CHOICE: no source gives this number (spec: "inattivo abbastanza a lungo").
+reset_after_idle_minutes = 5
+# "Rimanda" delays a reminder by this many minutes (spec: "Rimanda 5 min"). DESIGN CHOICE.
+postpone_minutes = 5
+# After this many postponements of the same reminder the tone becomes insistent (never more blocking). DESIGN CHOICE.
+postponements_before_tone_change = 3
+# While a game or a call is on screen, a reminder waits for a natural moment (leaving fullscreen or the
+# call, or a short pause in typing/mouse use). If none comes within this many minutes it is shown anyway,
+# but only as the speech bubble, never as anything bigger. DESIGN CHOICE: no source gives this number;
+# 45 minutes so that a reminder does not break into a match (which usually runs longer than 10 minutes).
+max_defer_minutes = 45
+# A pause in keyboard/mouse input this long (seconds) counts as a natural moment. Must stay well under
+# reset_after_idle_minutes. DESIGN CHOICE: no source gives this number.
+short_idle_seconds = 30
+
+# ---------------------------------------------------------------- eyes 20-20-20
+[rules.eyes]
+interval_minutes = { default = 20, min = 20, max = 60 }
+break_seconds = { default = 20, min = 20, max = 60 }
+look_distance_feet = 20
+# The range maxima (60 min, 60 s) are design choices to let the user relax the rule; the source only says 20/20/20.
+basis = "AOA states the 20-20-20 rule: a 20-second break to view something 20 feet (about 6 m) away every 20 minutes."
+discrepancy = "The spec attributed this to the American Academy of Ophthalmology. The AAO pages opened (computer-usage and digital-devices-your-eyes) do NOT state 20-20-20: they only say to look at an object in the distance for a bit. The rule is stated verbatim by the American Optometric Association, cited here instead."
+
+[[rules.eyes.sources]]
+organisation = "American Optometric Association (AOA)"
+title = "Computer vision syndrome"
+url = "https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome"
+date_checked = "2026-11-07"
+quote = "To help alleviate digital eyestrain, follow the 20-20-20 rule; take a 20-second break to view something 20 feet away every 20 minutes."
+
+[[rules.eyes.sources]]
+organisation = "American Optometric Association (AOA)"
+title = "Computer vision syndrome (Rest breaks)"
+url = "https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome"
+date_checked = "2026-11-07"
+quote = "Resting the eyes for 15 minutes after two hours of continuous computer use. Also, for every 20 minutes of computer viewing, look into the distance for 20 seconds to allow the eyes a chance to refocus."
+
+# ---------------------------------------------------------------- hydration
+[rules.hydration]
+# EFSA gives a daily total, in litres of TOTAL water (drinks AND food moisture).
+daily_goal_ml = { default = 2000, min = 1500, max = 3500 }
+# DESIGN CHOICE, not from a source: EFSA gives no glass size. 250 ml is a common glass; it is what one
+# "Ho bevuto" (or a done hydration reminder) adds toward the daily goal, and the user can change it.
+glass_ml = { default = 250, min = 100, max = 500 }
+# DESIGN CHOICE, not from a source (the author, 2026-11-09): a drink the camera sees is a few sips from a
+# bottle or a cup, not a whole glass, so it adds this much instead of glass_ml.
+seen_drink_ml = { default = 100, min = 30, max = 300 }
+# DESIGN CHOICE, not from a source: after a drink the camera saw, the next one counts only this many
+# seconds later. Drinking takes several sips in a row; without the gap each sip would add seen_drink_ml.
+seen_drink_gap_seconds = 120
+# DESIGN CHOICE, not from a source: no page opened gives a "sip every N minutes" interval.
+interval_minutes = { default = 60, min = 30, max = 120 }
+basis = "EFSA adequate intake of total water for adults: 2.0 L/day (women), 2.5 L/day (men), including water from food moisture. The reminder interval and the 1500-3500 ml bounds are design choices."
+discrepancy = "EFSA's figures are total water including food, so they are not a target for drinks alone; the default goal uses the women's value and the user should set their own. The EFSA opinion page itself (efsa.europa.eu/en/efsajournal/pub/1459) returned HTTP 403, so the values are verified on EFSA's summary table PDF instead."
+
+[[rules.hydration.sources]]
+organisation = "European Food Safety Authority (EFSA)"
+title = "Summary of Dietary Reference Values - version 4 (September 2017), Table 3: Adequate Intakes for water"
+url = "https://www.efsa.europa.eu/sites/default/files/assets/DRV_Summary_tables_jan_17.pdf"
+date_checked = "2026-11-07"
+quote = "Water (L/d), age 18: M 2.5, F 2.0. Note (c): includes water from beverages of all kind, including drinking and mineral water, and from food moisture."
+
+# ---------------------------------------------------------------- movement
+[rules.movement]
+interval_minutes = { default = 60, min = 30, max = 60 }
+basis = "HSE (UK) advises short, frequent breaks, for example 5 to 10 minutes every hour, that let users get up and move around."
+discrepancy = "The spec attributed 'move every 30-60 min' to WHO. The WHO pages opened only say 'all age groups should limit the amount of time being sedentary' and give NO interval. The default 60 min matches HSE's 'every hour'; the 30 min lower bound is a design choice with no source."
+
+[[rules.movement.sources]]
+organisation = "Health and Safety Executive (HSE, UK)"
+title = "Working safely with display screen equipment: 4. Work routine and breaks"
+url = "https://www.hse.gov.uk/msd/dse/work-routine.htm"
+date_checked = "2026-11-07"
+quote = "Take short breaks often, rather than longer ones less often. For example 5 to 10 minutes every hour is better than 20 minutes every 2 hours. [...] Breaks or changes of activity should allow users to get up from their workstations and move around, or at least stretch and change posture."
+
+[[rules.movement.sources]]
+organisation = "World Health Organization (WHO)"
+title = "Physical activity (fact sheet), 4 November 2026"
+url = "https://www.who.int/news-room/fact-sheets/detail/physical-activity"
+date_checked = "2026-11-07"
+quote = "The guidelines highlight that any amount of physical activity is better than none; all physical activity counts; all age groups should limit the amount of time being sedentary; and muscle strengthening benefits everyone. (No interval is given.)"
+
+# ---------------------------------------------------------------- screen distance (read by Task 11)
+[rules.distance]
+# Eye-to-screen distance in centimetres. Allowed range follows OSHA's wider range; the default band follows AOA.
+cm = { default_min = 50, default_max = 70, min = 50, max = 100 }
+basis = "AOA: screen 20 to 28 inches (about 51-71 cm) from the eyes. OSHA: preferred viewing distance 20 to 40 inches (50-100 cm), at least 20 inches. AAO: about 25 inches (about 64 cm), arm's length."
+discrepancy = "The spec attributed ~50-70 cm to OSHA. OSHA says 50-100 cm; the 50-70 cm band is what AOA's 20-28 in gives (51-71 cm), so it is kept as the default band, and OSHA's wider range is the allowed range."
+
+[[rules.distance.sources]]
+organisation = "American Optometric Association (AOA)"
+title = "Computer vision syndrome (Location of the computer screen)"
+url = "https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome"
+date_checked = "2026-11-07"
+quote = "Optimally, the computer screen should be 15 to 20 degrees below eye level (about 4 or 5 inches) as measured from the center of the screen and 20 to 28 inches from the eyes."
+
+[[rules.distance.sources]]
+organisation = "Occupational Safety and Health Administration (OSHA, US)"
+title = "eTools: Computer Workstations - Workstation Components - Monitors"
+url = "https://www.osha.gov/etools/computer-workstations/components/monitors"
+date_checked = "2026-11-07"
+quote = "Generally, the preferred viewing distance is between 20 and 40 inches (50 and 100 cm). [Quick Tips: Put monitor directly in front of you and at least 20 inches away.] (Quoted from a summary returned by the fetch tool, not a raw copy; the page shows no date.)"
+
+[[rules.distance.sources]]
+organisation = "American Academy of Ophthalmology (AAO)"
+title = "Computers, Digital Devices, and Eye Strain"
+url = "https://www.aao.org/eye-health/tips-prevention/computer-usage"
+date_checked = "2026-11-07"
+quote = "When using a computer, you should be sitting about 25 inches (right about at arm's length) from the screen. Also, position the screen so your eye gazes slightly downward, not straight ahead or up. (Published Jun. 27, 2024)"
+
+# ---------------------------------------------------------------- screen height (read by Task 11)
+[rules.height]
+# Where the screen sits relative to the eyes. "top at or below eye level" is OSHA's rule; the centre-of-screen
+# angle is AOA's and OSHA's (both 15-20 degrees below horizontal eye level).
+top_of_screen = "at_or_below_eye_level"
+center_below_eye_level_degrees = { default_min = 15, default_max = 20, min = 0, max = 30 }
+# The 0 and 30 degree allowed bounds are design choices (tolerance for the camera estimate); the sources only say 15-20.
+basis = "OSHA: top of the monitor at or slightly below eye level, centre 15 to 20 degrees below horizontal eye level. AOA: centre 15 to 20 degrees below eye level (about 4 or 5 inches)."
+discrepancy = "None on the main value. The spec text 'bordo superiore all'altezza degli occhi o poco sotto' matches OSHA. The 0-30 degree allowed range is not from a source."
+
+[[rules.height.sources]]
+organisation = "Occupational Safety and Health Administration (OSHA, US)"
+title = "eTools: Computer Workstations - Workstation Components - Monitors"
+url = "https://www.osha.gov/etools/computer-workstations/components/monitors"
+date_checked = "2026-11-07"
+quote = "The top of the monitor should be at or slightly below eye level. The center of the computer monitor should normally be located 15 to 20 degrees below horizontal eye level. (Quoted from a summary returned by the fetch tool, not a raw copy; the page shows no date.)"
+
+[[rules.height.sources]]
+organisation = "American Optometric Association (AOA)"
+title = "Computer vision syndrome (Location of the computer screen)"
+url = "https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome"
+date_checked = "2026-11-07"
+quote = "Optimally, the computer screen should be 15 to 20 degrees below eye level (about 4 or 5 inches) as measured from the center of the screen and 20 to 28 inches from the eyes."
+
+# ---------------------------------------------------------------- camera checks (Task 11)
+# What the camera numbers must reach before a posture or distance reminder is raised. NO source gives
+# these numbers for a front webcam, so every value in this table is a DESIGN CHOICE (tuned on
+# a real camera later); the distance limits themselves come from [rules.distance] above, not from here.
+[camera]
+# Spec section 6: a decision is taken on 3 samples and goes by majority, so one isolated movement raises no alarm.
+samples_per_decision = 3
+# Head forward: the face grows against the shoulders by more than this fraction of the calibration pose (0.15 = 15 %).
+head_forward_ratio = 0.15
+# Rounded shoulders: the nose-to-shoulders height drops by more than this fraction of the calibration pose.
+# Tuned on the test webcam (2026-11-09): sitting straight, this number swings by +-0.3 from frame to frame
+# (the pose model's shoulder heights jitter), so 0.12 called 11 of 27 straight decisions bad; 0.30 called
+# 1 of 27, and still caught 14 of 18 slouching ones (mostly through head_forward_ratio).
+rounded_shoulders_drop = 0.30
+# The distance is estimated from the face size, so it is only approximate: "too close" needs to be this many
+# percent under the lower end of [rules.distance] (50 cm) before it counts. 10 % means 45 cm.
+distance_margin_percent = 10
+# During calibration the user is assumed to sit at this distance ("siediti bene"). Must lie inside the
+# default distance band: AOA says 51-71 cm and AAO about 64 cm (arm's length), so 60 cm is a middle value.
+assumed_distance_cm = 60
+# After a posture or distance reminder is answered, the next one waits at least this long.
+reminder_cooldown_minutes = { default = 30, min = 10, max = 120 }
+# A posture or distance reminder is raised at most once in this many minutes, even if the camera flips
+# between "bad" and "fine" in the meantime (e.g. "Sempre attiva" looks every second or two). DESIGN CHOICE:
+# no source gives this number; 15 minutes keeps a reminder from coming back at once without hiding a problem
+# that lasts. It applies on top of reminder_cooldown_minutes, which only starts after the user answers.
+min_gap_between_raises_minutes = 15
+# "Sempre attiva" judges the posture every couple of seconds, and a single judgement is noisy. The
+# posture reminder is raised only when, over the last posture_sustained_seconds, at least
+# posture_sustained_share of the judgements said "bad" (0.6 = 60 %). DESIGN CHOICE (the author, 2026-11-10:
+# "if I stay bent for one or two minutes"); the share is below 1 because even while slouching about
+# one judgement in five says "fine". "Ogni tanto" looks too rarely for this and keeps its single decision.
+posture_sustained_seconds = 90
+posture_sustained_share = 0.6
+# A presence result (someone at the desk or not) counts for the activity check for this long.
+presence_valid_minutes = 10
+# Calibration takes this many samples, about 1 s apart, and needs this many to show the face and the shoulders.
+calibration_samples = 5
+calibration_min_valid = 3
+# First-use measurement: at most this many ms to analyse one frame (median over the calibration samples)
+# for the app to suggest "Sempre attiva"; slower than this it suggests "Ogni tanto". Only a suggestion.
+always_max_ms_per_frame = 60
+
+# ---------------------------------------------------------------- reminder texts (Italian)
+# Fixed texts: health advice never comes from a language model (spec section 1, rule 4).
+[texts.eyes]
+normal = "Guarda lontano per 20 secondi: un punto a circa 6 metri."
+insistent = "Gli occhi hanno ancora bisogno di una pausa: 20 secondi guardando lontano, poi torni subito."
+
+[texts.hydration]
+normal = "Un sorso d'acqua?"
+insistent = "Non bevi da un po': un bicchiere d'acqua ti fa bene."
+
+[texts.movement]
+normal = "Alzati e muoviti un attimo, anche solo per qualche minuto."
+insistent = "Sei seduto da tanto: alzati e stira le gambe per qualche minuto."
+
+[texts.posture]
+# DESIGN CHOICE (wording): no source gives the sentence; it is general wellness advice, not medical advice.
+normal = "Raddrizza la schiena e porta le spalle un po' indietro."
+insistent = "Sei ancora curvo: siediti dritto e rilassa le spalle."
+
+[texts.distance]
+# The 50-70 cm distance behind this sentence is in [rules.distance]; the wording is a DESIGN CHOICE.
+normal = "Sei troppo vicino allo schermo: allontanati un po', circa un braccio."
+insistent = "Lo schermo è ancora troppo vicino: spostati indietro."
+
+# One reminder when several are due together. DESIGN CHOICE (wording): text is "<fragment><joiner><fragment>",
+# in the order the reminders became due, with the first letter capitalised, e.g. "Bevi un sorso d'acqua e
+# intanto guarda lontano per 20 secondi". The advice itself is the one in the tables above.
+[texts.merged]
+joiner = " e intanto "
+eyes = "guarda lontano per 20 secondi"
+hydration = "bevi un sorso d'acqua"
+movement = "alzati e muoviti un attimo"
+posture = "raddrizza la schiena"
+distance = "allontanati un po' dallo schermo"

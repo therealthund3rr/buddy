@@ -1,0 +1,161 @@
+@import "./theme.css";
+
+/* The window itself is transparent, so every layer above it must be too. */
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* The mascot sits in the bottom-right corner of the window. */
+#mascot {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 200px;
+  height: 220px;
+}
+
+#mascot img,
+#mascot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* Speech bubble above the mascot, with a tail pointing down at it. Follows the system light/dark choice. */
+.bubble {
+  position: fixed;
+  right: 14px;
+  bottom: 236px;
+  max-width: 270px;
+  padding: 12px 16px 14px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.4 var(--font-text);
+  box-shadow: 0 6px 20px rgba(43, 35, 64, 0.22), 0 0 0 1px var(--line);
+  cursor: default;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  right: 64px;
+  bottom: -9px;
+  width: 18px;
+  height: 18px;
+  background: var(--surface);
+  border-radius: 0 0 5px 0;
+  box-shadow: 1px 1px 0 0 var(--line);
+  transform: rotate(45deg);
+}
+
+.bubble[hidden] {
+  display: none;
+}
+
+/* Room for the close button in the top-right corner. */
+.bubble.closable {
+  padding-right: 40px;
+}
+
+.bubble-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: 13px/26px var(--font-text);
+  cursor: pointer;
+}
+
+.bubble-close:hover {
+  background: var(--line);
+}
+
+.bubble-close[hidden] {
+  display: none;
+}
+
+.bubble p {
+  margin: 0;
+  /* The stretching text has line breaks (exercise, instructions, countdown). */
+  white-space: pre-line;
+}
+
+/* Countdown digits ("3", "0:20"): big enough to read while looking away from the screen. */
+.bubble .bubble-big {
+  margin-top: 4px;
+  color: var(--accent-text);
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bubble .bubble-big:empty {
+  display: none;
+}
+
+.bubble .bubble-note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.bubble-note:empty {
+  display: none;
+}
+
+.bubble-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.bubble-buttons:empty {
+  display: none;
+}
+
+.bubble-buttons button {
+  flex: 0 1 auto;
+  padding: 6px 12px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.bubble-buttons button:hover {
+  border-color: var(--accent);
+}
+
+/* The first button is the answer we hope for ("Fatto", "Ho bevuto", "OK"). */
+.bubble-buttons button:first-child {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.bubble button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

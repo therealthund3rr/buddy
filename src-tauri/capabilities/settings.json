@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Capability for the settings window (also shows the first-run guide)",
+  "windows": ["settings"],
+  "permissions": [
+    "core:default"
+  ]
+}
