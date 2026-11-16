@@ -621,6 +621,17 @@ mod tests {
     }
 
     #[test]
+    fn a_drink_watch_is_refused_while_a_break_covers_the_screen_and_served_once_it_ended() {
+        let mut s = ready(Mode::Always);
+        s.set_break_active(true);
+        assert!(!s.request_drink_watch(0), "refused during a break: the camera is off");
+        // The flag must be synced before the request: right after an emergency exit it is the caller's job.
+        s.set_break_active(false);
+        assert!(s.request_drink_watch(1));
+        assert_eq!(started(s.tick(1, 0.0)).purpose, Purpose::Drink);
+    }
+
+    #[test]
     fn a_drink_watch_ends_at_its_deadline_and_an_unserved_request_expires() {
         let mut s = ready(Mode::Sometimes);
         s.request_drink_watch(0);

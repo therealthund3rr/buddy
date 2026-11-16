@@ -327,6 +327,9 @@ pub fn end_break(app: &AppHandle, id: Option<u64>, outcome: Outcome) {
             // `reshow` carries the core's wish for a drink watch again; `show_bubble` asks the camera.
             let view = runtime.live().ok().and_then(|live| live.core.lock().unwrap().reshow());
             if let Some(view) = view {
+                // The camera learns that the break ended only at its next tick (once a second): sync it now,
+                // or the drink watch asked for below is refused as "a break is active". No lock is held here.
+                crate::camera::tick(app);
                 show_bubble(app, view);
             }
         }
