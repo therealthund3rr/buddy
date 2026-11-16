@@ -122,6 +122,10 @@ pub struct CameraRules {
     pub posture_sustained_seconds: u32,
     /// ...in at least this share (0-1) of the judgements taken in that time.
     pub posture_sustained_share: f64,
+    /// The same rule for the distance: too close for this long (continuous camera)...
+    pub distance_sustained_seconds: u32,
+    /// ...in at least this share (0-1) of the judgements taken in that time.
+    pub distance_sustained_share: f64,
     /// How long a presence result keeps counting for the activity check, in minutes.
     pub presence_valid_minutes: u32,
     /// The same for an "away" result, which should fade sooner, in minutes.
@@ -317,6 +321,9 @@ impl Guidelines {
         if self.camera.posture_sustained_seconds == 0 || !(self.camera.posture_sustained_share > 0.0 && self.camera.posture_sustained_share <= 1.0) {
             return Err(bad("camera.posture_sustained_seconds must be above 0 and posture_sustained_share between 0 and 1"));
         }
+        if self.camera.distance_sustained_seconds == 0 || !(self.camera.distance_sustained_share > 0.0 && self.camera.distance_sustained_share <= 1.0) {
+            return Err(bad("camera.distance_sustained_seconds must be above 0 and distance_sustained_share between 0 and 1"));
+        }
         check_param("hydration.seen_drink_ml", r.hydration.seen_drink_ml)?;
         if r.hydration.seen_drink_gap_seconds == 0 {
             return Err(bad("hydration.seen_drink_gap_seconds must be above 0"));
@@ -457,6 +464,29 @@ mod tests {
         assert!(matches!(Guidelines::from_toml(&without), Err(GuidelinesError::Parse(_))));
         let zero = BUNDLED.replacen("absence_valid_minutes = 2", "absence_valid_minutes = 0", 1);
         assert!(invalid(&zero).contains("absence_valid_minutes"));
+    }
+
+    #[test]
+    fn the_distance_is_sustained_like_the_posture() {
+        let c = bundled().camera;
+        assert_eq!(c.distance_sustained_seconds, 90);
+        assert_eq!(c.distance_sustained_share, 0.6);
+    }
+
+    #[test]
+    fn a_file_without_the_distance_sustained_keys_is_a_parse_error_and_bad_values_are_rejected() {
+        for key in ["distance_sustained_seconds", "distance_sustained_share"] {
+            let without: String = BUNDLED.lines().filter(|l| !l.starts_with(key)).collect::<Vec<_>>().join("
+");
+            assert!(matches!(Guidelines::from_toml(&without), Err(GuidelinesError::Parse(_))), "{key}");
+        }
+        for (from, to) in [
+            ("distance_sustained_seconds = 90", "distance_sustained_seconds = 0"),
+            ("distance_sustained_share = 0.6", "distance_sustained_share = 0.0"),
+            ("distance_sustained_share = 0.6", "distance_sustained_share = 1.5"),
+        ] {
+            assert!(invalid(&BUNDLED.replacen(from, to, 1)).contains("distance_sustained"), "{to}");
+        }
     }
 
     #[test]

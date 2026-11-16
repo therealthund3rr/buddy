@@ -10,7 +10,7 @@ use crate::rules::guidelines::Guidelines;
 use crate::scheduler::Scheduler;
 use crate::storage::EventKind;
 use serde::Serialize;
-use std::collections::VecDeque;
+use super::sustained::Sustained;
 
 /// The continuous camera mode reports every couple of seconds. An unchanged result is written to
 /// the event log at most this often (seconds), so the database does not fill up with repeats.
@@ -136,11 +136,9 @@ pub struct Core {
     last_logged: Option<(u64, CameraReport)>,
     /// Length of the guided eye break offered with an eyes reminder.
     eyes_break_secs: u32,
-    /// The posture judgements of the last `posture_sustained_secs` (time, bad), oldest first.
-    // `VecDeque`: a list that is cheap to push at the back and pop at the front.
-    posture_seen: VecDeque<(u64, bool)>,
-    posture_sustained_secs: u64,
-    posture_sustained_share: f64,
+    /// How long the posture and the distance have looked bad (continuous camera only).
+    posture: Sustained,
+    distance: Sustained,
     /// When the last drink was counted, by a button or by the camera, and how long until the
     /// camera counts another one (more sips of the same glass are not a new drink).
     last_drink: Option<u64>,
@@ -187,9 +185,8 @@ impl Core {
             short_idle_secs: u64::from(guidelines.general.short_idle_seconds),
             last_logged: None,
             eyes_break_secs: guidelines.rules.eyes.break_seconds.default,
-            posture_seen: VecDeque::new(),
-            posture_sustained_secs: u64::from(guidelines.camera.posture_sustained_seconds),
-            posture_sustained_share: guidelines.camera.posture_sustained_share,
+            posture: Sustained::new(u64::from(guidelines.camera.posture_sustained_seconds), guidelines.camera.posture_sustained_share),
+            distance: Sustained::new(u64::from(guidelines.camera.distance_sustained_seconds), guidelines.camera.distance_sustained_share),
             last_drink: None,
             seen_drink_gap_secs: u64::from(guidelines.rules.hydration.seen_drink_gap_seconds),
         }
@@ -253,7 +250,8 @@ impl Core {
             // Paused: the engine restarts every counter and drops what was due, so nothing fires
             // while paused and nothing is waiting the moment the user resumes.
             self.engine.restart(now);
-            self.posture_seen.clear();
+            self.posture.clear();
+            self.distance.clear();
             let hide = self.withdraw();
             return TickOutput { show: None, hide, user_idle };
         }
@@ -430,7 +428,7 @@ impl Core {
     /// A decision from the camera. Presence goes into the activity check; posture and distance
     /// either raise their reminder (the normal engine and scheduler decide when it shows) or, when the
     /// measure is fine again, withdraw a waiting one. Returns the rows to log: numbers only.
-    /// `continuous`: the camera looks all the time ("Sempre attiva"), so a bad posture must last
+    /// `continuous`: the camera looks all the time ("Sempre attiva"), so a bad posture or a short distance must last
     /// before it counts; otherwise ("Ogni tanto") each rare decision counts by itself.
     pub fn camera_report(&mut self, report: CameraReport, continuous: bool, now: u64) -> Vec<LogEntry> {
         self.presence.record(now, report.present);
@@ -460,7 +458,7 @@ impl Core {
             if let Some(bad) = report.posture_bad {
                 logs.push(entry(EventKind::Posture, f64::from(u8::from(bad)), "posture"));
                 // `None` (too early to say either way) changes nothing.
-                if let Some(lasting) = self.posture_verdict(bad, continuous, now) {
+                if let Some(lasting) = self.posture.verdict(bad, continuous, now) {
                     self.apply(ReminderKind::Posture, lasting, now);
                 }
             }
@@ -468,42 +466,17 @@ impl Core {
                 if let Some(cm) = report.distance_cm {
                     logs.push(entry(EventKind::Distance, cm, "distance"));
                 }
-                self.apply(ReminderKind::Distance, close, now);
+                // `None` (too early to say either way) changes nothing.
+                if let Some(lasting) = self.distance.verdict(close, continuous, now) {
+                    self.apply(ReminderKind::Distance, lasting, now);
+                }
             }
         } else {
-            // The chair is empty: whatever posture was building up is over.
-            self.posture_seen.clear();
+            // The chair is empty: whatever posture or distance was building up is over.
+            self.posture.clear();
+            self.distance.clear();
         }
         if log_it { logs } else { Vec::new() }
-    }
-
-    /// Whether the posture counts as bad (`Some(true)`), as fine (`Some(false)`), or cannot be
-    /// said yet (`None`). With a continuous camera one judgement is noise: it is bad only when most
-    /// of the last `posture_sustained_secs` were, and fine again only when clearly few of them are
-    /// (half the share), so a reminder does not flicker on and off around the limit.
-    fn posture_verdict(&mut self, bad: bool, continuous: bool, now: u64) -> Option<bool> {
-        if !continuous {
-            self.posture_seen.clear();
-            return Some(bad);
-        }
-        self.posture_seen.push_back((now, bad));
-        // `while let`: keep dropping the oldest judgement for as long as it is older than the window.
-        while let Some(&(at, _)) = self.posture_seen.front() {
-            if now.saturating_sub(at) <= self.posture_sustained_secs {
-                break;
-            }
-            self.posture_seen.pop_front();
-        }
-        let share = self.posture_seen.iter().filter(|(_, bad)| *bad).count() as f64 / self.posture_seen.len() as f64;
-        // The judgements must cover (nearly) the whole time: right after sitting down nothing has lasted yet.
-        let covered = self.posture_seen.front().is_some_and(|(first, _)| now.saturating_sub(*first) * 10 >= self.posture_sustained_secs * 9);
-        if covered && share >= self.posture_sustained_share {
-            Some(true)
-        } else if share <= self.posture_sustained_share / 2.0 {
-            Some(false)
-        } else {
-            None
-        }
     }
 
     /// Raises the reminder of `kind` when its reason holds, withdraws a waiting one when it does not.
@@ -1237,7 +1210,11 @@ mod tests {
     fn sustained() -> u64 {
         u64::from(guidelines().camera.posture_sustained_seconds)
     }
-    const SLOUCH: CameraReport = CameraReport { present: true, posture_bad: Some(true), too_close: None, distance_cm: None };
+    fn distance_sustained() -> u64 {
+        u64::from(guidelines().camera.distance_sustained_seconds)
+    }
+    const CLOSE: CameraReport = CameraReport { present: true, posture_bad: None, too_close: Some(true), distance_cm: Some(38.0) };
+    const SLOUCH: CameraReport =CameraReport { present: true, posture_bad: Some(true), too_close: None, distance_cm: None };
     const STRAIGHT: CameraReport = CameraReport { present: true, posture_bad: Some(false), too_close: None, distance_cm: None };
 
     #[test]
@@ -1312,6 +1289,55 @@ mod tests {
             c.camera_report(SLOUCH, true, now + step * 2);
         }
         assert!(c.tick(now + 21, &desk(), false).show.is_none(), "the time before leaving does not count");
+    }
+
+    #[test]
+    fn with_a_continuous_camera_a_moment_too_close_raises_nothing() {
+        let mut c = core();
+        c.camera_report(CLOSE, true, 100);
+        c.camera_report(CLOSE, true, 102);
+        assert!(c.tick(105, &desk(), false).show.is_none(), "two seconds too close is not a distance problem");
+    }
+
+    #[test]
+    fn too_close_for_the_whole_time_raises_the_distance_reminder() {
+        let mut c = core();
+        let mut now = 100;
+        while now < 100 + distance_sustained() * 9 / 10 {
+            c.camera_report(CLOSE, true, now);
+            assert!(c.tick(now, &desk(), false).show.is_none(), "too early at {now}");
+            now += 2;
+        }
+        c.camera_report(CLOSE, true, now);
+        assert_eq!(c.tick(now + 1, &desk(), false).show.expect("too close for the whole time").text, guidelines().texts.distance.normal);
+    }
+
+    #[test]
+    fn in_ogni_tanto_one_too_close_decision_still_raises() {
+        let mut c = core();
+        c.camera_report(CLOSE, false, 100);
+        assert_eq!(c.tick(105, &desk(), false).show.expect("one decision is enough").text, guidelines().texts.distance.normal);
+    }
+
+    #[test]
+    fn an_empty_chair_and_a_pause_start_the_distance_count_again() {
+        for pause in [false, true] {
+            let mut c = core();
+            let mut now = 100;
+            while now < 100 + distance_sustained() - 10 {
+                c.camera_report(CLOSE, true, now);
+                now += 2;
+            }
+            if pause {
+                c.tick(now, &desk(), true);
+            } else {
+                c.camera_report(report(false, None, None, None), true, now);
+            }
+            for step in 1..=10 {
+                c.camera_report(CLOSE, true, now + step * 2);
+            }
+            assert!(c.tick(now + 21, &desk(), false).show.is_none(), "the time before leaving does not count (pause: {pause})");
+        }
     }
 
     #[test]

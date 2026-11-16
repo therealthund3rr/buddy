@@ -5,6 +5,7 @@
 
 mod core;
 mod progress;
+mod sustained;
 
 use self::core::{guided_hold_until, Core, LogEntry, ReminderView};
 pub use self::core::UiState;

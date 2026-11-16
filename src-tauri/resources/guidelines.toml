@@ -179,6 +179,13 @@ min_gap_between_raises_minutes = 15
 # one judgement in five says "fine". "Ogni tanto" looks too rarely for this and keeps its single decision.
 posture_sustained_seconds = 90
 posture_sustained_share = 0.6
+# The distance gets the same rule: "Sempre attiva" measures it every couple of seconds, and leaning in
+# for a moment (to read something small, to pick up a pen) is not sitting too close. The distance reminder
+# is raised only when, over the last distance_sustained_seconds, at least distance_sustained_share of the
+# judgements said "too close". DESIGN CHOICE (the author, 2026-11-16): the same 90 s and 60 % as the
+# posture, since both come from the same camera and the same noise. "Ogni tanto" keeps its single decision.
+distance_sustained_seconds = 90
+distance_sustained_share = 0.6
 # A presence result (someone at the desk or not) counts for the activity check for this long.
 presence_valid_minutes = 10
 # An "away" result (nobody at the desk) counts for the activity check for this shorter time. DESIGN CHOICE
