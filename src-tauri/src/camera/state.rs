@@ -625,6 +625,9 @@ mod tests {
         let mut s = ready(Mode::Sometimes);
         s.request_drink_watch(0);
         let watch = started(s.tick(0, 0.0));
+        s.confirm_open(watch.id);
+        s.stream_started(watch.id, 0);
+        assert_eq!(s.tick(DRINK_MAX_SECS - 1, 0.0), Action::Nothing);
         assert_eq!(s.tick(DRINK_MAX_SECS, 0.0), Action::Stop(watch.id));
         let mut late = ready(Mode::Sometimes);
         late.drink = Some(DRINK_REQUEST_SECS);
@@ -1040,6 +1043,9 @@ mod tests {
     fn a_late_report_for_an_old_window_changes_nothing() {
         let mut s = ready(Mode::Always);
         let first = started(s.tick(0, 0.0));
+        s.confirm_open(first.id);
+        s.stream_started(first.id, 0);
+        assert_eq!(s.tick(ALWAYS_MAX_SECS - 1, 0.0), Action::Nothing);
         assert_eq!(s.tick(ALWAYS_MAX_SECS, 0.0), Action::Stop(first.id));
         let second = started(s.tick(ALWAYS_MAX_SECS + 1, 0.0));
         s.window_ended(first.id, ALWAYS_MAX_SECS + 2, 0.0, GOOD);
@@ -1170,6 +1176,9 @@ mod tests {
     fn a_stop_from_the_backend_does_not_change_the_backoff() {
         let mut s = ready(Mode::Always);
         let grant = started(s.tick(0, 0.0));
+        s.confirm_open(grant.id);
+        s.stream_started(grant.id, 0);
+        assert_eq!(s.tick(ALWAYS_MAX_SECS - 1, 0.0), Action::Nothing);
         assert_eq!(s.tick(ALWAYS_MAX_SECS, 0.0), Action::Stop(grant.id));
         s.window_ended(grant.id, ALWAYS_MAX_SECS + 1, 0.0, BAD);
         assert!(matches!(s.tick(ALWAYS_MAX_SECS + 1, 0.0), Action::Start(_)));

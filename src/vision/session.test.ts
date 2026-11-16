@@ -191,13 +191,19 @@ describe("startWindow", () => {
     expect(client.analyze).not.toHaveBeenCalled();
   });
 
-  it("gives up a window whose stream never opens, at the startup limit", async () => {
-    openStream.mockReturnValue(new Promise(() => {}));
+  it("stops the camera at the startup limit when the backend never confirms the stream", async () => {
+    // The stream opens at once, but `camera_stream_started` never answers: only the 60 s startup limit is left to end the window.
+    const stream = fakeStream(2);
+    openStream.mockResolvedValue(stream);
+    invoke.mockImplementation((...args: unknown[]) => (args[0] === "camera_stream_started" ? new Promise(() => {}) : Promise.resolve(undefined)));
     const { deps } = setup();
-    vi.spyOn(console, "error").mockImplementation(() => {});
     startWindow(GRANT, deps);
-    await vi.advanceTimersByTimeAsync(61_000);
-    expect(endedCalls()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(59_000);
+    stream.tracks.forEach((t) => expect(t.stop).not.toHaveBeenCalled());
+    expect(stream.active).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    stream.tracks.forEach((t) => expect(t.stop).toHaveBeenCalled());
+    expect(stream.active).toBe(false);
   });
 
   it("looks for a drink on every frame of a drink watch, only with a hand up in Sempre attiva, never otherwise", async () => {

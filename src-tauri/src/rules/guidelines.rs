@@ -459,8 +459,7 @@ mod tests {
 
     #[test]
     fn a_file_without_absence_valid_minutes_is_a_parse_error_and_zero_is_rejected() {
-        let without: String = BUNDLED.lines().filter(|l| !l.starts_with("absence_valid_minutes")).collect::<Vec<_>>().join("
-");
+        let without: String = BUNDLED.lines().filter(|l| !l.starts_with("absence_valid_minutes")).collect::<Vec<_>>().join("\n");
         assert!(matches!(Guidelines::from_toml(&without), Err(GuidelinesError::Parse(_))));
         let zero = BUNDLED.replacen("absence_valid_minutes = 2", "absence_valid_minutes = 0", 1);
         assert!(invalid(&zero).contains("absence_valid_minutes"));
@@ -476,8 +475,7 @@ mod tests {
     #[test]
     fn a_file_without_the_distance_sustained_keys_is_a_parse_error_and_bad_values_are_rejected() {
         for key in ["distance_sustained_seconds", "distance_sustained_share"] {
-            let without: String = BUNDLED.lines().filter(|l| !l.starts_with(key)).collect::<Vec<_>>().join("
-");
+            let without: String = BUNDLED.lines().filter(|l| !l.starts_with(key)).collect::<Vec<_>>().join("\n");
             assert!(matches!(Guidelines::from_toml(&without), Err(GuidelinesError::Parse(_))), "{key}");
         }
         for (from, to) in [

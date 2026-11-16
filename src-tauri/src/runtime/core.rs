@@ -384,7 +384,7 @@ impl Core {
     /// The camera saw the user drink: logged like "Ho bevuto" (label `hydration_seen`). If the open
     /// display asked only for water it is now answered, so it is closed: returns true, and the page
     /// hides the bubble. A merged display ("bevi e guarda lontano") stays open for the rest.
-    /// `None` when the last seen drink is too recent: more sips of the same drink, counted already.
+    /// `None` when the last counted drink is too recent: more sips of the same drink, counted already.
     pub fn drink_seen(&mut self, glass_ml: u32, now: u64) -> Option<(LogEntry, bool)> {
         if self.last_drink.is_some_and(|last| now.saturating_sub(last) < self.seen_drink_gap_secs) {
             return None;
@@ -1214,7 +1214,7 @@ mod tests {
         u64::from(guidelines().camera.distance_sustained_seconds)
     }
     const CLOSE: CameraReport = CameraReport { present: true, posture_bad: None, too_close: Some(true), distance_cm: Some(38.0) };
-    const SLOUCH: CameraReport =CameraReport { present: true, posture_bad: Some(true), too_close: None, distance_cm: None };
+    const SLOUCH: CameraReport = CameraReport { present: true, posture_bad: Some(true), too_close: None, distance_cm: None };
     const STRAIGHT: CameraReport = CameraReport { present: true, posture_bad: Some(false), too_close: None, distance_cm: None };
 
     #[test]
@@ -1338,6 +1338,52 @@ mod tests {
             }
             assert!(c.tick(now + 21, &desk(), false).show.is_none(), "the time before leaving does not count (pause: {pause})");
         }
+    }
+
+    #[test]
+    fn with_a_continuous_camera_a_raised_distance_reminder_is_withdrawn_only_once_clearly_back() {
+        const FAR: CameraReport = CameraReport { present: true, posture_bad: None, too_close: Some(false), distance_cm: Some(70.0) };
+        let mut c = core();
+        let mut now = 100;
+        while now <= 100 + distance_sustained() {
+            c.camera_report(CLOSE, true, now);
+            now += 2;
+        }
+        // A game keeps the reminder waiting. One judgement of "far enough" changes nothing...
+        c.camera_report(FAR, true, now);
+        assert!(c.tick(now, &game(), false).show.is_none());
+        assert!(c.tick(now + 1, &desk(), false).show.is_some(), "still due");
+        c.respond(Response::Postpone, GLASS, now + 1);
+        // ...and neither does a verdict that is still undecided (some of the time too close, some not).
+        for _ in 0..20 {
+            now += 2;
+            c.camera_report(FAR, true, now);
+        }
+        assert!(c.tick(now + postpone(), &desk(), false).show.is_some(), "undecided: still raised");
+        c.respond(Response::Postpone, GLASS, now + postpone());
+        // Far enough for the whole time: the reminder is gone.
+        let mut later = now + postpone();
+        while later <= now + postpone() + distance_sustained() + 10 {
+            c.camera_report(FAR, true, later);
+            later += 2;
+        }
+        assert!(c.tick(later + postpone(), &desk(), false).show.is_none(), "clearly back: withdrawn");
+    }
+
+    #[test]
+    fn too_close_with_good_posture_raises_the_distance_reminder_and_no_posture_reminder() {
+        const CLOSE_BUT_STRAIGHT: CameraReport = CameraReport { present: true, posture_bad: Some(false), too_close: Some(true), distance_cm: Some(38.0) };
+        let mut c = core();
+        let mut now = 100;
+        while now <= 100 + distance_sustained() + sustained() {
+            c.camera_report(CLOSE_BUT_STRAIGHT, true, now);
+            now += 2;
+        }
+        let view = c.tick(now, &desk(), false).show.expect("distance is due");
+        assert_eq!(view.text, guidelines().texts.distance.normal);
+        // Answering the distance reminder leaves nothing else waiting: no posture reminder was raised alongside it.
+        c.respond(Response::Done, GLASS, now + 1);
+        assert!(c.tick(now + 2, &desk(), false).show.is_none());
     }
 
     #[test]

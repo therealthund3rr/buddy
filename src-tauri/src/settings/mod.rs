@@ -404,6 +404,24 @@ mod tests {
         assert!(!store.get().paused);
     }
 
+    // A real file that another handle holds exclusively (no sharing at all) cannot be read: it must not be overwritten.
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_file_is_never_overwritten() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = TempDir::new("locked");
+        let path = dir.0.join("settings.json");
+        let written = br#"{"camera_consent": true}"#;
+        std::fs::write(&path, written).unwrap();
+        // `share_mode(0)`: nobody else may open the file while this handle lives.
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let store = SettingsStore::open(path.clone());
+        assert!(store.update(|s| s.paused = true).is_err());
+        drop(lock);
+        assert_eq!(std::fs::read(&path).unwrap(), written);
+        assert!(!path.with_extension("json.tmp").exists());
+    }
+
     #[test]
     fn a_file_that_becomes_readable_is_adopted_before_the_first_save() {
         let dir = TempDir::new("adopted");

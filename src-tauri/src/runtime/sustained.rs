@@ -19,6 +19,7 @@ impl Sustained {
     }
 
     /// Forgets everything seen so far (empty chair, pause): the count starts again.
+    // `&mut self` borrows the value mutably: the method may change it (here, empty the list) and the caller keeps it.
     pub fn clear(&mut self) {
         self.seen.clear();
     }

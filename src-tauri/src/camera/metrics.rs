@@ -94,7 +94,8 @@ impl Presence {
     }
 
     /// The activity snapshot with the camera's word added, for as long as the result is fresh
-    /// (`present_valid_secs` for "someone is there", the shorter `absent_valid_secs` for "nobody"). Someone at the desk who has not touched the keyboard (reading) is not away,
+    /// (`present_valid_secs` for "someone is there", the shorter `absent_valid_secs` for "nobody").
+    /// Someone at the desk who has not touched the keyboard (reading) is not away,
     /// so the idle time is held just under the reset threshold; nobody at the desk while the input
     /// has paused for a natural moment (`short_idle_secs`) counts as away, so the counters restart.
     /// Input alone decides when the result is stale or missing. (Design choice, see guidelines.toml.)

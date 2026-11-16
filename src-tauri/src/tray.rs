@@ -59,8 +59,12 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 /// Pauses or resumes Buddy (from the tray or the mascot's menu) and tells everyone who cares.
 pub fn toggle_paused(app: &AppHandle) {
     let store = app.state::<SettingsStore>();
-    let Ok(updated) = store.update(|s| s.paused = !s.paused) else {
-        return; // could not save: leave label and mascot as they were
+    let updated = match store.update(|s| s.paused = !s.paused) {
+        Ok(updated) => updated,
+        Err(e) => {
+            eprintln!("tray: could not save the pause setting: {e}");
+            return; // could not save: leave label and mascot as they were
+        }
     };
     if let Some(item) = app.try_state::<PauseItem>() {
         let _ = item.0.set_text(pause_label(updated.paused));
