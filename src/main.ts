@@ -50,6 +50,8 @@ let reminder: ReminderView | null = null;
 let stopSession: (() => void) | null = null;
 /** What the mascot does during that session. */
 let sessionState: MascotState = "stretch";
+/** True while the backend holds the user "present" for a guided session (see `guided_session_started`). */
+let sessionHeld = false;
 /** Calibration results and water progress wait here while a reminder is open: they never replace it. */
 const notices = createNoticeQueue(
   () => reminder !== null,
@@ -72,9 +74,22 @@ function closeReminder(): void {
   notices.release();
 }
 
-function endSession(): void {
+/** Stops the running session, if any, without telling the backend: a new session replaces the hold itself. */
+function stopRunning(): void {
   stopSession?.();
   stopSession = null;
+}
+
+/**
+ * Ends the guided session in every way it can end (finished, stopped with "Ferma", answered, replaced by
+ * another reminder, withdrawn by the backend): the backend stops holding the user present. If this never
+ * runs (the page reloads mid-session) the hold runs out by itself.
+ */
+function endSession(): void {
+  stopRunning();
+  if (!sessionHeld) return;
+  sessionHeld = false;
+  invoke("guided_session_ended").catch((err) => console.error("guided_session_ended failed", err));
 }
 
 /** Plays the reaction to an answer once (unless asleep), then goes back to the looping state. */
@@ -118,9 +133,13 @@ const LEAD_IN_SECONDS = 3;
  * Starts a guided session in the bubble: "3, 2, 1", then `run`, which returns its own stop function.
  * "Ferma" (at any point) brings the reminder back. The mascot plays `state` throughout.
  */
-function startSession(view: ReminderView, state: MascotState, title: string, run: () => () => void): void {
-  endSession();
+function startSession(view: ReminderView, state: MascotState, title: string, runSeconds: number, run: () => () => void): void {
+  // Not `endSession`: the hold is renewed just below, and an "ended" sent first could arrive after it.
+  stopRunning();
   sessionState = state;
+  // Standing up to exercise is not being away: the backend keeps the user "present" for the lead-in plus the sequence.
+  sessionHeld = true;
+  invoke("guided_session_started", { seconds: Math.ceil(LEAD_IN_SECONDS + runSeconds) }).catch((err) => console.error("guided_session_started failed", err));
   bubble.show({
     text: "",
     persistent: true,
@@ -142,7 +161,7 @@ function startSession(view: ReminderView, state: MascotState, title: string, run
 
 /** "Comincio" on an eyes reminder: 3, 2, 1, then a countdown; at zero the reminder is answered "Fatto". */
 function startEyeBreak(view: ReminderView, seconds: number): void {
-  startSession(view, "look_far", "Pronti a guardare lontano", () =>
+  startSession(view, "look_far", "Pronti a guardare lontano", seconds, () =>
     runSequence(
       [{ name: "", instructions: "", seconds }],
       0,
@@ -179,7 +198,8 @@ function startStretch(view: ReminderView): void {
     .then((exercises) => {
       if (reminder !== view) return; // withdrawn or answered while the list was loading
       if (exercises.length === 0) return showReminder(view);
-      startSession(view, "stretch", "Si parte con lo stretching", () =>
+      const totalSeconds = exercises.reduce((sum, e) => sum + e.seconds, 0);
+      startSession(view, "stretch", "Si parte con lo stretching", totalSeconds, () =>
         runSequence(
           exercises,
           0,

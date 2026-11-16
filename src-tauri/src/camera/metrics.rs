@@ -94,13 +94,14 @@ impl Presence {
     }
 
     /// The activity snapshot with the camera's word added, for as long as the result is fresh
-    /// (`valid_secs`). Someone at the desk who has not touched the keyboard (reading) is not away,
+    /// (`present_valid_secs` for "someone is there", the shorter `absent_valid_secs` for "nobody"). Someone at the desk who has not touched the keyboard (reading) is not away,
     /// so the idle time is held just under the reset threshold; nobody at the desk while the input
     /// has paused for a natural moment (`short_idle_secs`) counts as away, so the counters restart.
     /// Input alone decides when the result is stale or missing. (Design choice, see guidelines.toml.)
-    pub fn fuse(&self, snapshot: &ActivitySnapshot, now: u64, valid_secs: u64, reset_secs: u64, short_idle_secs: u64) -> ActivitySnapshot {
+    pub fn fuse(&self, snapshot: &ActivitySnapshot, now: u64, present_valid_secs: u64, absent_valid_secs: u64, reset_secs: u64, short_idle_secs: u64) -> ActivitySnapshot {
         let mut fused = snapshot.clone();
         let Some((at, present)) = self.latest else { return fused };
+        let valid_secs = if present { present_valid_secs } else { absent_valid_secs };
         if now.saturating_sub(at) > valid_secs {
             return fused;
         }
@@ -121,6 +122,7 @@ mod tests {
     const RESET: u64 = 300;
     const SHORT: u64 = 30;
     const VALID: u64 = 600;
+    const ABSENT_VALID: u64 = 120;
 
     fn guidelines() -> Guidelines {
         Guidelines::from_toml(include_str!("../../resources/guidelines.toml")).expect("bundled guidelines must be valid")
@@ -129,7 +131,7 @@ mod tests {
         ActivitySnapshot { idle_seconds: seconds, ..ActivitySnapshot::neutral() }
     }
     fn fuse(p: &Presence, snapshot: &ActivitySnapshot, now: u64) -> u64 {
-        p.fuse(snapshot, now, VALID, RESET, SHORT).idle_seconds
+        p.fuse(snapshot, now, VALID, VALID, RESET, SHORT).idle_seconds
     }
 
     #[test]
@@ -226,8 +228,20 @@ mod tests {
         let mut p = Presence::default();
         p.record(0, true);
         let busy = ActivitySnapshot { is_fullscreen: true, in_call: true, foreground_app: Some("zoom.exe".into()), idle_seconds: 500 };
-        let fused = p.fuse(&busy, 1, VALID, RESET, SHORT);
+        let fused = p.fuse(&busy, 1, VALID, VALID, RESET, SHORT);
         assert!(fused.is_fullscreen && fused.in_call);
         assert_eq!(fused.foreground_app.as_deref(), Some("zoom.exe"));
+    }
+
+    #[test]
+    fn an_absence_counts_for_a_shorter_time_than_a_presence() {
+        let fuse_at = |p: &Presence, snapshot: &ActivitySnapshot, now: u64| p.fuse(snapshot, now, VALID, ABSENT_VALID, RESET, SHORT).idle_seconds;
+        let mut absent = Presence::default();
+        absent.record(100, false);
+        assert_eq!(fuse_at(&absent, &idle(SHORT), 100 + ABSENT_VALID), RESET, "an empty chair still counts at the limit");
+        assert_eq!(fuse_at(&absent, &idle(SHORT), 100 + ABSENT_VALID + 1), SHORT, "later, the input alone decides");
+        let mut present = Presence::default();
+        present.record(100, true);
+        assert_eq!(fuse_at(&present, &idle(400), 100 + ABSENT_VALID + 1), RESET - 1, "a presence of the same age still counts");
     }
 }

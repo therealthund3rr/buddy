@@ -80,6 +80,8 @@ pub fn run() {
             commands::get_exercises,
             commands::complete_stretch,
             commands::complete_eye_break,
+            commands::guided_session_started,
+            commands::guided_session_ended,
             commands::get_break,
             commands::break_exit_hold,
             commands::break_finished,

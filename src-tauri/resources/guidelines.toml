@@ -181,6 +181,11 @@ posture_sustained_seconds = 90
 posture_sustained_share = 0.6
 # A presence result (someone at the desk or not) counts for the activity check for this long.
 presence_valid_minutes = 10
+# An "away" result (nobody at the desk) counts for the activity check for this shorter time. DESIGN CHOICE
+# (the author, 2026-11-16): a short pause with the user out of frame (a stretch, a glass of water, a
+# 30 s break) must not reset the eye and movement counters ten minutes later; two minutes cover a real
+# absence, and after that the keyboard and mouse decide alone. A "present" result keeps presence_valid_minutes.
+absence_valid_minutes = 2
 # Calibration takes this many samples, about 1 s apart, and needs this many to show the face and the shoulders.
 calibration_samples = 5
 calibration_min_valid = 3

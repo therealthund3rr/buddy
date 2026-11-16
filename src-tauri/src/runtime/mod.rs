@@ -6,7 +6,7 @@
 mod core;
 mod progress;
 
-use self::core::{Core, LogEntry, ReminderView};
+use self::core::{guided_hold_until, Core, LogEntry, ReminderView};
 pub use self::core::UiState;
 use crate::activity::{self, ActivitySource};
 use crate::camera::metrics::{CameraReport, VisionConfig};
@@ -117,7 +117,27 @@ impl Runtime {
     /// Starts a strict-mode break (overlays on every monitor). False when it could not open.
     fn start_break(&self, app: &AppHandle) -> bool {
         // `begin` stops the camera itself, between marking the break active and building the windows.
-        overlay::begin(app, &self.breaks, &self.exercises)
+        let opened = overlay::begin(app, &self.breaks, &self.exercises);
+        if opened {
+            // Exercising is not being away: hold the user present for the whole break. `end_break` releases it.
+            self.guided_session_started(exercises::total_seconds(&self.exercises));
+        }
+        opened
+    }
+
+    /// A guided session (stretching or eye break in the bubble, or the strict break) starts and lasts
+    /// about `seconds`: the idle reset leaves the user alone until then. The hold runs out by itself.
+    pub fn guided_session_started(&self, seconds: u64) {
+        if let Some(live) = &self.live {
+            live.core.lock().unwrap().hold_presence(guided_hold_until(self.clock.now(), seconds));
+        }
+    }
+
+    /// The guided session is over, however it ended: the input and the camera decide again.
+    pub fn guided_session_ended(&self) {
+        if let Some(live) = &self.live {
+            live.core.lock().unwrap().release_presence();
+        }
     }
 
     /// True when `guidelines.toml` loaded (the camera and the reminders depend on it).
@@ -282,6 +302,8 @@ pub fn end_break(app: &AppHandle, id: Option<u64>, outcome: Outcome) {
     if !overlay::end(app, &runtime.breaks, id) {
         return;
     }
+    // Whatever the outcome (completed, emergency exit, withdrawn), the break no longer holds the user present.
+    runtime.guided_session_ended();
     match outcome {
         Outcome::Completed => {
             let settings = app.state::<SettingsStore>().get();

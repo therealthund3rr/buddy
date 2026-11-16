@@ -98,6 +98,19 @@ pub fn complete_eye_break(id: u64, app: AppHandle, runtime: State<Runtime>, stor
     Ok(answered)
 }
 
+/// A guided session in the bubble starts and lasts about `seconds`: the user counts as present for
+/// that long. The hold runs out by itself, so a page that reloads mid-session cannot leave it on.
+#[tauri::command]
+pub fn guided_session_started(seconds: u32, runtime: State<Runtime>) {
+    runtime.guided_session_started(u64::from(seconds));
+}
+
+/// The guided session in the bubble is over, however it ended (finished, stopped, replaced, withdrawn).
+#[tauri::command]
+pub fn guided_session_ended(runtime: State<Runtime>) {
+    runtime.guided_session_ended();
+}
+
 /// What an overlay page draws; `None` once the break is over (the page is about to be closed).
 #[tauri::command]
 pub fn get_break(runtime: State<Runtime>) -> Option<BreakInfo> {

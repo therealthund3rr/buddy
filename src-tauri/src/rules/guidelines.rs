@@ -124,6 +124,8 @@ pub struct CameraRules {
     pub posture_sustained_share: f64,
     /// How long a presence result keeps counting for the activity check, in minutes.
     pub presence_valid_minutes: u32,
+    /// The same for an "away" result, which should fade sooner, in minutes.
+    pub absence_valid_minutes: u32,
     pub calibration_samples: u32,
     pub calibration_min_valid: u32,
     /// Largest analysis cost per frame, in ms, for which the continuous mode is suggested.
@@ -241,6 +243,9 @@ fn check_camera(c: &CameraRules, distance: &Band) -> Result<(), GuidelinesError>
     check_param("camera.reminder_cooldown_minutes", c.reminder_cooldown_minutes)?;
     if c.presence_valid_minutes == 0 || c.always_max_ms_per_frame == 0 || c.min_gap_between_raises_minutes == 0 {
         return Err(bad("camera: presence_valid_minutes, always_max_ms_per_frame and min_gap_between_raises_minutes must be above 0"));
+    }
+    if c.absence_valid_minutes == 0 {
+        return Err(bad("camera.absence_valid_minutes must be above 0"));
     }
     if c.calibration_min_valid == 0 || c.calibration_min_valid > c.calibration_samples {
         return Err(bad("camera: calibration_min_valid must be above 0 and at most calibration_samples"));
@@ -436,6 +441,22 @@ mod tests {
         ] {
             assert!(invalid(&BUNDLED.replacen(from, to, 1)).contains(what), "{what}");
         }
+    }
+
+    #[test]
+    fn an_absence_is_valid_for_less_time_than_a_presence() {
+        let c = bundled().camera;
+        assert_eq!(c.absence_valid_minutes, 2);
+        assert!(c.absence_valid_minutes < c.presence_valid_minutes);
+    }
+
+    #[test]
+    fn a_file_without_absence_valid_minutes_is_a_parse_error_and_zero_is_rejected() {
+        let without: String = BUNDLED.lines().filter(|l| !l.starts_with("absence_valid_minutes")).collect::<Vec<_>>().join("
+");
+        assert!(matches!(Guidelines::from_toml(&without), Err(GuidelinesError::Parse(_))));
+        let zero = BUNDLED.replacen("absence_valid_minutes = 2", "absence_valid_minutes = 0", 1);
+        assert!(invalid(&zero).contains("absence_valid_minutes"));
     }
 
     #[test]

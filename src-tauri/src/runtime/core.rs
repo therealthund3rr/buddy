@@ -16,6 +16,19 @@ use std::collections::VecDeque;
 /// the event log at most this often (seconds), so the database does not fill up with repeats.
 const CAMERA_LOG_GAP_SECS: u64 = 5 * 60;
 
+/// A guided session holds the user "present" for its length plus this margin (seconds), so a late
+/// `guided_session_ended` or a slow last exercise does not let the idle reset in.
+const GUIDED_MARGIN_SECS: u64 = 10;
+/// The longest a hold can last (seconds), whatever the page asks: a page that reloads mid-session
+/// never sends the end, and the hold must run out by itself.
+const GUIDED_MAX_SECS: u64 = 15 * 60;
+
+/// When a hold started at `now` for a session of `seconds` ends: the session plus the margin,
+/// never more than `GUIDED_MAX_SECS`.
+pub fn guided_hold_until(now: u64, seconds: u64) -> u64 {
+    now + seconds.saturating_add(GUIDED_MARGIN_SECS).min(GUIDED_MAX_SECS)
+}
+
 /// What the interface needs to draw one reminder. Sent to the webview as JSON.
 // `Serialize` is serde's "turn me into JSON" trait; `derive` writes the code for it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -114,7 +127,11 @@ pub struct Core {
     /// The latest "someone is at the desk" result from the camera, and how long it counts.
     presence: Presence,
     presence_valid_secs: u64,
+    absence_valid_secs: u64,
     short_idle_secs: u64,
+    /// While a guided session runs the user counts as present until this time (seconds), however long
+    /// the input is still. `Option` is "maybe": `None` means no hold.
+    hold_until: Option<u64>,
     /// The last camera result written to the log and when (see `CAMERA_LOG_GAP_SECS`).
     last_logged: Option<(u64, CameraReport)>,
     /// Length of the guided eye break offered with an eyes reminder.
@@ -165,6 +182,8 @@ impl Core {
             stretch_available: false,
             presence: Presence::default(),
             presence_valid_secs: u64::from(guidelines.camera.presence_valid_minutes) * 60,
+            absence_valid_secs: u64::from(guidelines.camera.absence_valid_minutes) * 60,
+            hold_until: None,
             short_idle_secs: u64::from(guidelines.general.short_idle_seconds),
             last_logged: None,
             eyes_break_secs: guidelines.rules.eyes.break_seconds.default,
@@ -205,10 +224,28 @@ impl Core {
         self.open.as_ref().map(|o| ReminderView { watch_drink: o.wants_drink_watch, ..o.view.clone() })
     }
 
+    /// A guided session (stretching, eye break, strict break) is running until `until`: the user
+    /// counts as present, because standing up and exercising is not being away.
+    pub fn hold_presence(&mut self, until: u64) {
+        self.hold_until = Some(until);
+    }
+
+    /// The guided session is over: the input and the camera decide again.
+    pub fn release_presence(&mut self) {
+        self.hold_until = None;
+    }
+
     /// Advances the engine and the scheduler to `now`.
     pub fn tick(&mut self, now: u64, snapshot: &ActivitySnapshot, paused: bool) -> TickOutput {
         // The camera's latest presence result, if fresh, corrects what the input alone says about being away.
-        let fused = self.presence.fuse(snapshot, now, self.presence_valid_secs, self.idle_reset_secs, self.short_idle_secs);
+        let mut fused = self.presence.fuse(snapshot, now, self.presence_valid_secs, self.absence_valid_secs, self.idle_reset_secs, self.short_idle_secs);
+        // A hold beats the input and an "away" from the camera, and runs out by itself at `until`
+        // (a page that reloads mid-session never sends the end).
+        if self.hold_until.is_some_and(|until| now < until) {
+            fused.idle_seconds = fused.idle_seconds.min(self.idle_reset_secs.saturating_sub(1));
+        } else {
+            self.hold_until = None;
+        }
         let snapshot = &fused;
         let user_idle = snapshot.idle_seconds >= self.idle_reset_secs;
         self.user_idle = user_idle;
@@ -624,6 +661,59 @@ mod tests {
         // Ten minutes without touching anything, but the camera saw someone: not away, not "idle".
         assert!(!c.tick(eyes() - 10, &away(2 * reset), false).user_idle);
         assert!(c.tick(eyes(), &away(2 * reset), false).show.is_some(), "the eye reminder was not reset away");
+    }
+
+    /// A movement reminder open at the half hour, with the stretching sequence as the thing it offers.
+    fn open_movement_reminder() -> Core {
+        let mut c = movement_core(true);
+        assert!(c.tick(30 * MIN, &desk(), false).show.is_some());
+        c
+    }
+
+    #[test]
+    fn a_guided_session_keeps_an_idle_user_from_resetting_the_engine() {
+        let mut c = open_movement_reminder();
+        c.hold_presence(30 * MIN + 200);
+        // Standing still for 400 s would normally mean "away" (reset after 300 s): not during a session.
+        let out = c.tick(30 * MIN + 5, &away(400), false);
+        assert!(!out.hide, "the open reminder is not withdrawn");
+        assert!(!out.user_idle, "the user is not counted as away");
+        assert!(c.ui_state().reminder.is_some());
+    }
+
+    #[test]
+    fn a_hold_expires_by_itself() {
+        let mut c = open_movement_reminder();
+        c.hold_presence(30 * MIN + 200);
+        assert!(!c.tick(30 * MIN + 199, &away(400), false).hide, "still held one second before the end");
+        // No `release_presence` ever arrives (the page reloaded mid-session): the same tick now resets.
+        let out = c.tick(30 * MIN + 200, &away(400), false);
+        assert!(out.hide && out.user_idle, "the hold ran out on its own");
+    }
+
+    #[test]
+    fn a_hold_beats_an_empty_chair() {
+        let mut c = open_movement_reminder();
+        c.hold_presence(30 * MIN + 200);
+        // During the stretching the camera may well see nobody (the user is standing): that is not "away".
+        c.camera_report(report(false, None, None, None), false, 30 * MIN + 1);
+        let out = c.tick(30 * MIN + 5, &away(60), false);
+        assert!(!out.hide && !out.user_idle);
+    }
+
+    #[test]
+    fn releasing_a_hold_gives_the_input_back_at_once() {
+        let mut c = open_movement_reminder();
+        c.hold_presence(30 * MIN + 200);
+        c.release_presence();
+        let out = c.tick(30 * MIN + 5, &away(400), false);
+        assert!(out.hide && out.user_idle);
+    }
+
+    #[test]
+    fn the_hold_lasts_the_session_plus_a_margin_but_never_more_than_the_maximum() {
+        assert_eq!(guided_hold_until(1000, 120), 1000 + 120 + GUIDED_MARGIN_SECS);
+        assert_eq!(guided_hold_until(1000, 10 * 60 * 60), 1000 + GUIDED_MAX_SECS);
     }
 
     #[test]
