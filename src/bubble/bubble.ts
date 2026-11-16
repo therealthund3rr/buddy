@@ -7,7 +7,7 @@ export interface BubbleOptions {
   text: string;
   /** A second, smaller line under the text (e.g. "ti guardo: quando bevi lo segno io"). */
   note?: string;
-  /** At most 4 buttons; extra ones are ignored. Pressing one closes the bubble, then runs its action. */
+  /** At most MAX_BUTTONS; with more, the last two are kept (see `limitButtons`). Pressing one closes the bubble, then runs its action. */
   buttons?: BubbleButton[];
   /** A persistent bubble ignores clicks on its body: only its buttons close it (used for reminders). */
   persistent?: boolean;
@@ -24,7 +24,17 @@ export interface Bubble {
   hide(): void;
 }
 
-const MAX_BUTTONS = 4;
+export const MAX_BUTTONS = 5;
+
+/**
+ * Fits a button list into MAX_BUTTONS. Too many is a bug in the caller: it is logged, and the last two
+ * (postpone and ignore on a reminder) are kept together with the first ones that fit, so they never vanish.
+ */
+export function limitButtons(list: BubbleButton[]): BubbleButton[] {
+  if (list.length <= MAX_BUTTONS) return list;
+  console.error(`bubble: ${list.length} buttons, at most ${MAX_BUTTONS} fit; dropping from the middle`);
+  return [...list.slice(0, MAX_BUTTONS - 2), ...list.slice(-2)];
+}
 
 /**
  * A speech bubble. The ✕, or a click anywhere on it, dismisses it (unless persistent); a button closes it and runs its action.
@@ -78,7 +88,7 @@ export function createBubble(container: HTMLElement): Bubble {
     big.textContent = "";
     note.textContent = options.note ?? "";
     buttons.replaceChildren(
-      ...(options.buttons ?? []).slice(0, MAX_BUTTONS).map((b) => {
+      ...limitButtons(options.buttons ?? []).map((b) => {
         const el = document.createElement("button");
         el.textContent = b.label;
         el.addEventListener("click", (event) => {

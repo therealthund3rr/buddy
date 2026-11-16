@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createBubble } from "./bubble/bubble";
+import { reminderButtons } from "./bubble/reminder-buttons";
 import { enableCarry } from "./mascot/drag";
 import { createNoticeQueue } from "./notice";
 import { trackHitRegions } from "./hit-regions";
@@ -99,13 +100,13 @@ function showReminder(view: ReminderView): void {
     text: view.text,
     note: view.watch_drink ? "Ti guardo: quando bevi lo segno io." : undefined,
     persistent: true,
-    buttons: [
-      ...(view.break_seconds ? [{ label: "Comincio", onClick: () => startEyeBreak(view, view.break_seconds!) }] : []),
-      { label: "Fatto", onClick: () => answer(view, "done") },
-      ...(view.offers_stretch ? [{ label: "Stretching", onClick: () => startStretch(view) }] : []),
-      { label: `Tra ${view.postpone_minutes} min`, onClick: () => answer(view, "postpone") },
-      { label: "Ignora", onClick: () => answer(view, "ignore") },
-    ],
+    buttons: reminderButtons(view, {
+      eyeBreak: () => startEyeBreak(view, view.break_seconds!),
+      done: () => answer(view, "done"),
+      stretch: () => startStretch(view),
+      postpone: () => answer(view, "postpone"),
+      ignore: () => answer(view, "ignore"),
+    }),
   });
   settle();
 }
