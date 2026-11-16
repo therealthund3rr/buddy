@@ -377,6 +377,12 @@ impl Core {
         if let (Some(id), Some(open)) = (dropped, self.open.as_mut()) {
             // The open display no longer owes an answer for hydration (so a later "Fatto" will not log a second drink).
             open.entries.retain(|e| e.id != id);
+            // No water left to ask for: the page must not say "Ti guardo" again (a reload), and a
+            // re-show after a strict break must not ask the camera to watch for a drink already counted.
+            if !open.entries.iter().any(|e| e.kind == ReminderKind::Hydration) {
+                open.wants_drink_watch = false;
+                open.view.watch_drink = false;
+            }
         }
         LogEntry { kind: EventKind::Drink, rule_id: dropped, value: Some(f64::from(glass_ml)), label: label(ReminderKind::Hydration) }
     }
@@ -1095,6 +1101,33 @@ mod tests {
         let mut c = Core::new(&guidelines(), overrides, 0);
         c.set_stretch_available(true);
         c
+    }
+
+    #[test]
+    fn a_counted_drink_clears_the_watching_note_of_a_merged_reminder_that_stays_open() {
+        let mut c = water_and_movement_core();
+        let view = c.tick(30 * MIN, &desk(), false).show.expect("water + movement merged");
+        assert!(view.watch_drink);
+        c.confirm_drink_watch(view.id, true);
+        assert!(c.ui_state().reminder.unwrap().watch_drink);
+        c.drink(GLASS, 30 * MIN + 5);
+        let open = c.ui_state().reminder.expect("the movement part keeps the display open");
+        assert!(!open.watch_drink, "the water is counted: a reloaded page must not say 'Ti guardo'");
+        assert!(!c.reshow().expect("still open").watch_drink, "an emergency exit must not ask for a watch for a counted drink");
+    }
+
+    #[test]
+    fn a_drink_changes_nothing_on_a_display_that_has_no_water() {
+        // Movement due at 30, water only at 120: the display holds movement alone.
+        let overrides = IntervalOverrides { eyes_minutes: Some(60), hydration_minutes: Some(120), movement_minutes: Some(30) };
+        let mut c = Core::new(&guidelines(), overrides, 0);
+        c.set_stretch_available(true);
+        let view = c.tick(30 * MIN, &desk(), false).show.expect("movement due");
+        assert!(!view.watch_drink);
+        let before = c.ui_state().reminder;
+        c.drink(GLASS, 30 * MIN + 5);
+        assert_eq!(c.ui_state().reminder, before, "the open display is untouched");
+        assert!(!c.reshow().unwrap().watch_drink);
     }
 
     #[test]
