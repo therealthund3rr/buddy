@@ -144,6 +144,20 @@ describe("startWindow", () => {
     expect(endedCalls()).toHaveLength(1);
   });
 
+  it("ends the window at the open timeout when the stream never opens, with no sample taken", async () => {
+    openStream.mockReturnValue(new Promise<FakeStream>(() => {})); // never resolves, never rejects
+    const { client, deps } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    startWindow(GRANT, deps);
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(endedCalls()).toHaveLength(0); // still waiting for the camera
+    await vi.advanceTimersByTimeAsync(200); // past the 15 s open timeout
+    expect(endedCalls()).toEqual([["camera_window_ended", { id: 7, samples: 0, failed: true }]]);
+    expect(client.analyze).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000); // the startup limit later must not report a second time
+    expect(endedCalls()).toHaveLength(1);
+  });
+
   it("stops every track at once and takes no sample when the backend says the window is already closed", async () => {
     const stream = fakeStream(2);
     openStream.mockResolvedValue(stream);
