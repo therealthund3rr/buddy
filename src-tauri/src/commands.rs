@@ -86,6 +86,18 @@ pub fn complete_stretch(id: u64, runtime: State<Runtime>, store: State<SettingsS
     runtime.complete_stretch_shown(id, &store.get())
 }
 
+/// A guided eye break in the bubble ran to its end: answers only the eyes part of reminder `id`
+/// "Fatto" if it is still the open one. Returns the sprite state to play next (`None` for a stale `id`).
+#[tauri::command]
+pub fn complete_eye_break(id: u64, app: AppHandle, runtime: State<Runtime>, store: State<SettingsStore>) -> Result<Option<&'static str>, String> {
+    let answered = runtime.complete_eye_break(id, &store.get())?;
+    if answered.is_some() {
+        // The display is closed: nothing left to watch for. A water part that comes back is a new display with its own watch.
+        camera::end_drink_watch(&app);
+    }
+    Ok(answered)
+}
+
 /// What an overlay page draws; `None` once the break is over (the page is about to be closed).
 #[tauri::command]
 pub fn get_break(runtime: State<Runtime>) -> Option<BreakInfo> {

@@ -151,10 +151,21 @@ function startEyeBreak(view: ReminderView, seconds: number): void {
       },
       () => {
         stopSession = null;
-        answer(view, "done");
+        finishEyeBreak(view);
       },
     ),
   );
+}
+
+/** The countdown ran to its end: the backend answers only the eyes part of the reminder "Fatto". */
+function finishEyeBreak(view: ReminderView): void {
+  closeReminder();
+  invoke<MascotState | null>("complete_eye_break", { id: view.id })
+    .then((next) => react(next ?? "idle"))
+    .catch((err) => {
+      console.error("complete_eye_break failed", err);
+      settle();
+    });
 }
 
 function stretchText(position: Position, count: number): string {

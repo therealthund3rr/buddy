@@ -150,6 +150,18 @@ impl Runtime {
         Ok(answered.mascot)
     }
 
+    /// A guided eye break shown with reminder `display` ran to its end: answers only the eyes part
+    /// of that reminder. `None` when that reminder is no longer the open one.
+    pub fn complete_eye_break(&self, display: u64, settings: &Settings) -> Result<Option<&'static str>, String> {
+        let live = self.live()?;
+        let glass = live.guidelines.rules.hydration.glass_ml.effective(settings.glass_ml);
+        let answered = live.core.lock().unwrap().complete_eye_break_shown(display, glass, self.clock.now());
+        Ok(answered.map(|a| {
+            a.logs.iter().for_each(|entry| self.log(entry));
+            a.mascot
+        }))
+    }
+
     fn live(&self) -> Result<&Live, String> {
         self.live.as_ref().ok_or_else(|| "reminders are unavailable: guidelines.toml could not be loaded".to_string())
     }

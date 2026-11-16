@@ -77,6 +77,10 @@ pub struct UiState {
     pub reminder: Option<ReminderView>,
 }
 
+/// Every reminder kind: `respond` (the user's own answer) covers all of them.
+const ALL_KINDS: [ReminderKind; 5] =
+    [ReminderKind::Eyes, ReminderKind::Hydration, ReminderKind::Movement, ReminderKind::Posture, ReminderKind::Distance];
+
 /// One engine reminder inside the open display.
 struct Entry {
     id: u64,
@@ -252,10 +256,19 @@ impl Core {
     /// Applies the user's answer to every reminder of the open display, then closes it.
     /// `None` when nothing is open (a late or repeated click). `glass_ml` is what a done hydration adds.
     pub fn respond(&mut self, response: Response, glass_ml: u32, now: u64) -> Option<Answered> {
+        self.respond_kinds(response, &ALL_KINDS, glass_ml, now)
+    }
+
+    /// Like `respond`, but tells the engine only about the entries of the open display whose kind
+    /// is in `only`; the display is closed all the same. The other entries are not answered: they
+    /// stay due in the engine and come back at the next tick as a new reminder. This is how a
+    /// guided session answers only what it did (stretching answers movement, not the water).
+    // `&[ReminderKind]` is a borrowed slice: a read-only view of a list that the caller keeps.
+    pub fn respond_kinds(&mut self, response: Response, only: &[ReminderKind], glass_ml: u32, now: u64) -> Option<Answered> {
         let open = self.open.take()?;
         let mut logs = Vec::new();
         let mut repeated = false;
-        for entry in &open.entries {
+        for entry in open.entries.iter().filter(|e| only.contains(&e.kind)) {
             // `None`: the engine no longer knows this id (e.g. "Ho bevuto" already satisfied it): nothing to log.
             let Some(kind) = self.engine.respond(entry.id, response, now) else { continue };
             let (event, value) = match response {
@@ -327,7 +340,8 @@ impl Core {
     /// A guided stretching session ran to its end: answers the open reminder "Fatto" (if it is
     /// still open) and always logs the session itself, even when the reminder was withdrawn meanwhile.
     pub fn complete_stretch(&mut self, glass_ml: u32, now: u64) -> Answered {
-        let mut logs = self.respond(Response::Done, glass_ml, now).map(|a| a.logs).unwrap_or_default();
+        // Only the movement part: water or eyes merged into the same bubble were not done by stretching.
+        let mut logs = self.respond_kinds(Response::Done, &[ReminderKind::Movement], glass_ml, now).map(|a| a.logs).unwrap_or_default();
         logs.push(LogEntry { kind: EventKind::StretchSession, rule_id: None, value: None, label: "stretch" });
         Answered { logs, mascot: "happy" }
     }
@@ -339,6 +353,15 @@ impl Core {
             return self.complete_stretch(glass_ml, now);
         }
         Answered { logs: vec![LogEntry { kind: EventKind::StretchSession, rule_id: None, value: None, label: "stretch" }], mascot: "happy" }
+    }
+
+    /// A guided eye break shown with reminder `display` ran to its end: answers only the eyes part
+    /// of that reminder "Fatto". `None` if `display` is not the open one (replaced or withdrawn).
+    pub fn complete_eye_break_shown(&mut self, display: u64, glass_ml: u32, now: u64) -> Option<Answered> {
+        if !self.is_showing(display) {
+            return None;
+        }
+        self.respond_kinds(Response::Done, &[ReminderKind::Eyes], glass_ml, now)
     }
 
     /// A decision from the camera. Presence goes into the activity check; posture and distance
@@ -950,6 +973,61 @@ mod tests {
         assert!(c.respond_shown(first.id, Response::Done, GLASS, later + 1).is_none(), "stale answer");
         assert_eq!(c.ui_state().reminder, Some(second.clone()), "the new reminder is still open");
         assert!(c.respond_shown(second.id, Response::Done, GLASS, later + 2).is_some());
+    }
+
+    /// Water and movement due together at 30 minutes (eyes are not due before 60), so one merged bubble covers both.
+    fn water_and_movement_core() -> Core {
+        let overrides = IntervalOverrides { eyes_minutes: Some(60), hydration_minutes: Some(30), movement_minutes: Some(30) };
+        let mut c = Core::new(&guidelines(), overrides, 0);
+        c.set_stretch_available(true);
+        c
+    }
+
+    #[test]
+    fn a_finished_stretch_session_leaves_the_water_of_a_merged_reminder_still_due() {
+        let mut c = water_and_movement_core();
+        assert!(c.tick(30 * MIN, &desk(), false).show.is_some(), "water + movement merged");
+        let answered = c.complete_stretch(GLASS, 30 * MIN + 80);
+        let kinds: Vec<EventKind> = answered.logs.iter().map(|l| l.kind).collect();
+        assert!(kinds.contains(&EventKind::MovementBreak) && kinds.contains(&EventKind::StretchSession));
+        assert!(!kinds.contains(&EventKind::Drink), "no water was drunk during the stretching");
+        // The rest of the merged reminder comes back at the next tick, as water alone (decision D2).
+        let again = c.tick(30 * MIN + 85, &desk(), false).show.expect("the water is still due");
+        assert_eq!(again.text, guidelines().texts.hydration.normal);
+    }
+
+    #[test]
+    fn a_finished_eye_break_answers_only_the_eyes() {
+        // Eyes are due from 20 minutes, water from 30: at 30 they merge and movement (60) is not due.
+        let overrides = IntervalOverrides { eyes_minutes: None, hydration_minutes: Some(30), movement_minutes: Some(60) };
+        let mut c = Core::new(&guidelines(), overrides, 0);
+        let view = c.tick(30 * MIN, &desk(), false).show.expect("eyes + water merged");
+        assert!(view.break_seconds.is_some() && view.watch_drink, "the bubble covers both");
+        let answered = c.complete_eye_break_shown(view.id, GLASS, 30 * MIN + 30).expect("still the open reminder");
+        let kinds: Vec<EventKind> = answered.logs.iter().map(|l| l.kind).collect();
+        assert_eq!(kinds, [EventKind::EyeBreak]);
+        assert_eq!(answered.mascot, "happy");
+        let again = c.tick(30 * MIN + 35, &desk(), false).show.expect("the water is still due");
+        assert_eq!(again.text, guidelines().texts.hydration.normal);
+    }
+
+    #[test]
+    fn an_eye_break_for_a_replaced_reminder_does_nothing() {
+        let mut c = core();
+        let first = c.tick(eyes(), &desk(), false).show.expect("first reminder");
+        assert!(c.withdraw());
+        let second = c.tick(eyes() + 5, &desk(), false).show.expect("shown again as a new display");
+        assert!(c.complete_eye_break_shown(first.id, GLASS, eyes() + 20).is_none());
+        assert_eq!(c.ui_state().reminder, Some(second), "the open reminder stays");
+    }
+
+    #[test]
+    fn fatto_on_a_merged_reminder_still_answers_everything() {
+        let mut c = water_and_movement_core();
+        assert!(c.tick(30 * MIN, &desk(), false).show.is_some());
+        let answered = c.respond(Response::Done, GLASS, 30 * MIN + 10).unwrap();
+        let kinds: Vec<EventKind> = answered.logs.iter().map(|l| l.kind).collect();
+        assert!(kinds.contains(&EventKind::Drink) && kinds.contains(&EventKind::MovementBreak), "{kinds:?}");
     }
 
     #[test]

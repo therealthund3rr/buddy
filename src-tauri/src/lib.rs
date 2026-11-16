@@ -79,6 +79,7 @@ pub fn run() {
             commands::get_ui_state,
             commands::get_exercises,
             commands::complete_stretch,
+            commands::complete_eye_break,
             commands::get_break,
             commands::break_exit_hold,
             commands::break_finished,
