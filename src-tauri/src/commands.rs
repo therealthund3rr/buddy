@@ -191,7 +191,7 @@ pub fn camera_report_metrics(report: CameraReport, camera: State<Camera>, runtim
     if !camera.accepts_reports() {
         return Err("no approved camera window is open".to_string());
     }
-    runtime.camera_report(report, camera.status().mode == CameraMode::Always)
+    runtime.camera_report(report, camera.reports_continuously())
 }
 
 /// Italian text for the user when a calibration cannot start.

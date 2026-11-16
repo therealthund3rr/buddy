@@ -402,6 +402,15 @@ impl CameraState {
         self.permission_ok()
     }
 
+    /// True when the open window samples for as long as it lasts (`sample_count` is `None`): a
+    /// "Sempre attiva" window or a drink watch, in any mode. Its decisions come every couple of
+    /// seconds, so one of them is noise. A window that takes a few samples and ends, a calibration
+    /// or no window at all is not continuous. The window decides, not the mode.
+    pub fn reports_continuously(&self) -> bool {
+        // `matches!` with an `if` guard: is the phase `Active` and does its grant have no sample count?
+        matches!(&self.phase, Phase::Active { grant, .. } if grant.sample_count.is_none())
+    }
+
     /// Like `accepts_reports`, and the open window is a calibration one: only then may a baseline be saved.
     pub fn accepts_calibration(&self) -> bool {
         self.accepts_reports() && matches!(&self.phase, Phase::Active { grant, .. } if grant.purpose == Purpose::Calibration)
@@ -724,6 +733,32 @@ mod tests {
         s.set_mode(Mode::Off);
         assert_eq!(s.tick(1, 0.0), Action::Stop(grant.id));
         assert!(!s.accepts_reports(), "mode switched off");
+    }
+
+    #[test]
+    fn a_window_reports_continuously_when_it_samples_for_as_long_as_it_lasts() {
+        let opened = |s: &mut CameraState, now: u64| {
+            let grant = started(s.tick(now, 0.0));
+            assert!(s.confirm_open(grant.id));
+        };
+        // A drink watch in "Ogni tanto" has no sample count: it is continuous, whatever the mode.
+        let mut watch = ready(Mode::Sometimes);
+        assert!(watch.request_drink_watch(0));
+        opened(&mut watch, 1);
+        assert!(watch.reports_continuously(), "drink watch in Ogni tanto");
+        // A normal "Ogni tanto" window takes a few samples and ends: not continuous.
+        let mut sometimes = ready(Mode::Sometimes);
+        sometimes.tick(0, 0.0);
+        opened(&mut sometimes, FIRST_DELAY_SECS);
+        assert!(!sometimes.reports_continuously(), "regular Ogni tanto window");
+        let mut always = ready(Mode::Always);
+        opened(&mut always, 0);
+        assert!(always.reports_continuously(), "Sempre attiva");
+        let mut calibrating = ready(Mode::Always);
+        calibrating.request_calibration(0, 5).unwrap();
+        opened(&mut calibrating, 1);
+        assert!(!calibrating.reports_continuously(), "calibration takes a fixed number of samples");
+        assert!(!ready(Mode::Always).reports_continuously(), "no window open");
     }
 
     #[test]

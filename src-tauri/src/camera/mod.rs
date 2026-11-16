@@ -92,6 +92,11 @@ impl Camera {
         self.state.lock().unwrap().accepts_reports()
     }
 
+    /// Whether the open window samples for as long as it lasts (see `CameraState::reports_continuously`).
+    pub fn reports_continuously(&self) -> bool {
+        self.state.lock().unwrap().reports_continuously()
+    }
+
     /// Whether a calibration result may be accepted right now.
     pub fn accepts_calibration(&self) -> bool {
         self.state.lock().unwrap().accepts_calibration()
