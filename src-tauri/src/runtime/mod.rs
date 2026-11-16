@@ -162,13 +162,19 @@ impl Runtime {
     }
 
     /// Like `complete_stretch`, for a session the mascot's bubble ran for reminder `display`:
-    /// the reminder is answered only if it is still the open one.
-    pub fn complete_stretch_shown(&self, display: u64, settings: &Settings) -> Result<&'static str, String> {
+    /// the reminder is answered only if it is still the open one. Also returns whether that display
+    /// was the open one (and is now closed), so the caller can stop its drink watch.
+    pub fn complete_stretch_shown(&self, display: u64, settings: &Settings) -> Result<(&'static str, bool), String> {
         let live = self.live()?;
         let glass = live.guidelines.rules.hydration.glass_ml.effective(settings.glass_ml);
-        let answered = live.core.lock().unwrap().complete_stretch_shown(display, glass, self.clock.now());
+        // Both questions are asked under one lock, so the display cannot change in between.
+        let (answered, was_open) = {
+            let mut core = live.core.lock().unwrap();
+            let was_open = core.is_showing(display);
+            (core.complete_stretch_shown(display, glass, self.clock.now()), was_open)
+        };
         answered.logs.iter().for_each(|entry| self.log(entry));
-        Ok(answered.mascot)
+        Ok((answered.mascot, was_open))
     }
 
     /// A guided eye break shown with reminder `display` ran to its end: answers only the eyes part

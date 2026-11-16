@@ -364,7 +364,7 @@ impl Core {
         self.respond(response, glass_ml, now)
     }
 
-    fn is_showing(&self, display: u64) -> bool {
+    pub fn is_showing(&self, display: u64) -> bool {
         self.open.as_ref().is_some_and(|o| o.view.id == display)
     }
 

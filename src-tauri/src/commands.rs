@@ -82,8 +82,13 @@ pub fn get_exercises(runtime: State<Runtime>) -> Vec<Exercise> {
 /// A guided session in the bubble ran to its end: logs the session and answers the reminder `id`
 /// "Fatto" if it is still the open one. Returns the sprite state to play next.
 #[tauri::command]
-pub fn complete_stretch(id: u64, runtime: State<Runtime>, store: State<SettingsStore>) -> Result<&'static str, String> {
-    runtime.complete_stretch_shown(id, &store.get())
+pub fn complete_stretch(id: u64, app: AppHandle, runtime: State<Runtime>, store: State<SettingsStore>) -> Result<&'static str, String> {
+    let (mascot, was_open) = runtime.complete_stretch_shown(id, &store.get())?;
+    if was_open {
+        // The display is closed: nothing left to watch for. A water part that comes back is a new display with its own watch.
+        camera::end_drink_watch(&app);
+    }
+    Ok(mascot)
 }
 
 /// A guided eye break in the bubble ran to its end: answers only the eyes part of reminder `id`
