@@ -1,6 +1,6 @@
 // Decides whether a saved window position is still usable. Pure logic: monitors are passed in.
 
-use crate::settings::WindowPosition;
+use crate::settings::{BodyRect, WindowPosition};
 
 /// A monitor's area in physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,50 @@ pub fn keep_on_screens(body: Area, monitors: &[Area]) -> (i32, i32) {
         // `min_by_key` keeps the candidate with the smallest key: here the squared distance moved.
         .min_by_key(|&(x, y)| (i64::from(x) - left).pow(2) + (i64::from(y) - top).pow(2))
         .unwrap_or((body.x, body.y))
+}
+
+/// The mascot's body in physical pixels, still relative to the window's top-left corner.
+/// This is the one place where the saved CSS pixels become physical ones: `scale` is the
+/// window's `scale_factor()` (1.5 for a 150 % display).
+pub fn body_in_physical(body: BodyRect, scale: f64) -> Area {
+    Area {
+        x: (body.x * scale).round() as i32,
+        y: (body.y * scale).round() as i32,
+        width: (body.width * scale).round().max(1.0) as u32,
+        height: (body.height * scale).round().max(1.0) as u32,
+    }
+}
+
+/// Where the window should start, given the position saved at the last drag; `None` means "use the
+/// default corner". `pos` is the window's top-left corner and `window` its size, both physical
+/// pixels on the desktop; `body` is the mascot's body in physical pixels relative to the window
+/// (see `body_in_physical`); `monitors` are physical pixels on the desktop.
+/// With a body: the window moves by the least that brings the whole body onto the screens, so a
+/// body already on a screen keeps the saved position even if the empty part of the window is off it.
+/// Without one (a settings file from before the body was saved): the old centre rule.
+// `Option<Area>` is "a body, or nothing": `match` forces both cases to be handled.
+pub fn restore(pos: WindowPosition, window: (u32, u32), body: Option<Area>, monitors: &[Area]) -> Option<WindowPosition> {
+    match body {
+        Some(body) => restore_by_body(pos, body, monitors),
+        None => restore_by_centre(pos, window, monitors),
+    }
+}
+
+/// The rule used before the body was saved: the position stands if the window's centre is on a screen.
+fn restore_by_centre(pos: WindowPosition, window: (u32, u32), monitors: &[Area]) -> Option<WindowPosition> {
+    is_on_screen(pos, window.0, window.1, monitors).then_some(pos)
+}
+
+/// The body rule: the body, placed on the desktop by the window's corner, is brought onto the screens.
+fn restore_by_body(pos: WindowPosition, body: Area, monitors: &[Area]) -> Option<WindowPosition> {
+    let on_desktop = Area { x: pos.x + body.x, y: pos.y + body.y, ..body };
+    let (x, y) = keep_on_screens(on_desktop, monitors);
+    // `keep_on_screens` leaves the body alone when no screen can hold it: that is not a place to restore to.
+    let (right, bottom) = (i64::from(x) + i64::from(body.width) - 1, i64::from(y) + i64::from(body.height) - 1);
+    let (left, top) = (i64::from(x), i64::from(y));
+    let fits = [(left, top), (right, top), (left, bottom), (right, bottom)].iter().all(|&(cx, cy)| on_a_monitor(cx, cy, monitors));
+    // The window moves by the same amount the body did.
+    fits.then(|| WindowPosition { x: pos.x + (x - on_desktop.x), y: pos.y + (y - on_desktop.y) })
 }
 
 #[cfg(test)]
@@ -143,5 +187,67 @@ mod tests {
         assert_eq!(keep_on_screens(body(10, 10), &[]), (10, 10));
         let tiny = Area { x: 0, y: 0, width: 100, height: 100 };
         assert_eq!(keep_on_screens(body(500, 500), &[tiny]), (500, 500));
+    }
+    // The mascot of the drag tests, in a 360x420 window: CSS pixels, relative to the window.
+    const SAVED_BODY: BodyRect = BodyRect { x: 182.0, y: 256.0, width: 156.0, height: 154.0 };
+    const WINDOW: (u32, u32) = (360, 420);
+
+    /// The saved body in physical pixels at scale 1, as `place_window` hands it to `restore`.
+    fn body_at_1() -> Option<Area> {
+        Some(body_in_physical(SAVED_BODY, 1.0))
+    }
+
+    #[test]
+    fn a_window_pushed_against_the_left_edge_is_restored_where_it_was() {
+        // The window's corner is 182 px off the screen, the body starts exactly at the edge.
+        assert_eq!(restore(at(-182, 300), WINDOW, body_at_1(), &[MAIN]), Some(at(-182, 300)));
+    }
+
+    #[test]
+    fn a_window_pushed_against_the_top_edge_is_restored_where_it_was() {
+        assert_eq!(restore(at(500, -256), WINDOW, body_at_1(), &[MAIN]), Some(at(500, -256)));
+    }
+
+    #[test]
+    fn a_window_left_on_a_disconnected_monitor_comes_back_on_a_screen() {
+        // Saved on the right-hand screen; only the main one is connected now.
+        let back = restore(at(2500, 100), WINDOW, body_at_1(), &[MAIN]).expect("the mascot must come back");
+        let body = body_in_physical(SAVED_BODY, 1.0);
+        let moved = Area { x: back.x + body.x, y: back.y + body.y, ..body };
+        assert!(moved.x >= 0 && moved.x + moved.width as i32 <= 1920, "body {moved:?} is off the main screen");
+        assert!(moved.y >= 0 && moved.y + moved.height as i32 <= 1080, "body {moved:?} is off the main screen");
+        // Moved by the minimum: only the horizontal axis changes.
+        assert_eq!(back, at(1920 - 156 - 182, 100));
+    }
+
+    #[test]
+    fn a_body_that_fits_no_screen_gives_none() {
+        assert_eq!(restore(at(10, 10), WINDOW, body_at_1(), &[]), None);
+        let tiny = Area { x: 0, y: 0, width: 100, height: 100 };
+        assert_eq!(restore(at(10, 10), WINDOW, body_at_1(), &[tiny]), None);
+    }
+
+    #[test]
+    fn without_a_saved_body_the_centre_rule_still_applies() {
+        assert_eq!(restore(at(1500, 600), WINDOW, None, &[MAIN]), Some(at(1500, 600)));
+        assert_eq!(restore(at(2500, 100), WINDOW, None, &[MAIN]), None);
+        // The old rule's weakness is kept on purpose for old files: centre off the screen = discarded.
+        assert_eq!(restore(at(-182, 300), WINDOW, None, &[MAIN]), None);
+    }
+
+    #[test]
+    fn the_saved_body_is_converted_to_physical_pixels_before_it_is_checked() {
+        // At 150 % the body is 234x231 and starts 273 px into the window (which is 540x630).
+        let body = body_in_physical(SAVED_BODY, 1.5);
+        assert_eq!(body, Area { x: 273, y: 384, width: 234, height: 231 });
+        let window = (540, 630);
+        // Against the left edge: the body starts at the edge only with the converted offset.
+        assert_eq!(restore(at(-273, 100), window, Some(body), &[MAIN]), Some(at(-273, 100)));
+        // The same position with the unconverted CSS numbers would read the body as sticking out
+        // by 91 px and move the window: this is the bug the conversion prevents.
+        let unconverted = Area { x: 182, y: 256, width: 156, height: 154 };
+        assert_ne!(restore(at(-273, 100), window, Some(unconverted), &[MAIN]), Some(at(-273, 100)));
+        // Past the right edge the converted width (234, not 156) decides where the body stops.
+        assert_eq!(restore(at(1800, 100), window, Some(body), &[MAIN]), Some(at(1920 - 234 - 273, 100)));
     }
 }

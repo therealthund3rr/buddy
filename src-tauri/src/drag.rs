@@ -5,7 +5,7 @@
 
 use crate::hit_test::Rect;
 use crate::placement::{self, Area};
-use crate::settings::{SettingsStore, WindowPosition};
+use crate::settings::{BodyRect, SettingsStore, WindowPosition};
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -123,11 +123,19 @@ pub fn drag_step(window: WebviewWindow, state: State<DragState>) -> Result<DragS
 #[tauri::command]
 pub fn drag_end(window: WebviewWindow, state: State<DragState>, store: State<SettingsStore>) -> Result<(), String> {
     // `take()` empties the Option: a second `drag_end` for the same drag finds nothing and saves nothing.
-    if state.0.lock().unwrap().take().is_none() {
+    // `let ... else` leaves early when the pattern does not match; `drag` keeps the body the page gave at the start.
+    let Some(drag) = state.0.lock().unwrap().take() else {
         return Ok(());
-    }
+    };
     let origin = window.outer_position().map_err(|e| e.to_string())?;
-    store.update(|s| s.window_position = Some(WindowPosition { x: origin.x, y: origin.y })).map_err(|e| e.to_string())?;
+    let body = BodyRect { x: drag.body.x, y: drag.body.y, width: drag.body.width, height: drag.body.height };
+    // Position and body are saved together: the body is what the next start checks against the screens.
+    store
+        .update(|s| {
+            s.window_position = Some(WindowPosition { x: origin.x, y: origin.y });
+            s.window_body = Some(body);
+        })
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

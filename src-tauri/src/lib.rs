@@ -35,7 +35,9 @@ fn place_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // `get_webview_window` returns an `Option`: Some(window) or None. `ok_or` turns None into an error.
     let window = app.get_webview_window("main").ok_or("main window not found")?;
     let size = window.outer_size()?;
-    let saved = app.state::<SettingsStore>().get().window_position;
+    let settings = app.state::<SettingsStore>().get();
+    // Physical pixels per CSS pixel on the window's display: turns the saved body into physical pixels.
+    let scale = window.scale_factor()?;
     // `&` borrows the list instead of moving it; we only read the monitors.
     let monitors: Vec<Area> = window
         .available_monitors()?
@@ -43,9 +45,13 @@ fn place_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .map(|m| Area { x: m.position().x, y: m.position().y, width: m.size().width, height: m.size().height })
         .collect();
 
-    // `match` with a guard: use the saved position only if it is still on a connected monitor.
-    match saved {
-        Some(pos) if placement::is_on_screen(pos, size.width, size.height, &monitors) => {
+    // The saved position, corrected so the mascot's body (not the empty window around it) is on a screen.
+    // `and_then` runs the check only when a position was saved; `None` falls through to the default corner.
+    let restored = settings.window_position.and_then(|pos| {
+        placement::restore(pos, (size.width, size.height), settings.window_body.map(|b| placement::body_in_physical(b, scale)), &monitors)
+    });
+    match restored {
+        Some(pos) => {
             window.set_position(tauri::PhysicalPosition::new(pos.x, pos.y))?;
         }
         _ => {

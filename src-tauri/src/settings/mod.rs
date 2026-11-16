@@ -19,6 +19,17 @@ pub struct WindowPosition {
     pub y: i32,
 }
 
+/// The mascot's body inside the window, as the page reports it: CSS (logical) pixels, relative to
+/// the window's top-left corner. Saved with the window position so the next start can check the
+/// body, not the window, against the screens.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BodyRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 // `#[serde(default)]` on the struct: any field missing from the JSON takes its value from
 // `Default`. Unknown fields are ignored by serde unless told otherwise.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,6 +37,8 @@ pub struct WindowPosition {
 pub struct Settings {
     /// `None` until the user has dragged the mascot once.
     pub window_position: Option<WindowPosition>,
+    /// The mascot's body when `window_position` was saved; `None` in files from before (they use the centre rule).
+    pub window_body: Option<BodyRect>,
     pub paused: bool,
     /// Name fragments of call apps; a foreground process containing one counts as "in a call".
     pub call_apps: Vec<String>,
@@ -58,6 +71,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             window_position: None,
+            window_body: None,
             paused: false,
             call_apps: ["zoom", "teams", "webex", "meet"].map(String::from).to_vec(),
             daily_water_goal_ml: None,
@@ -339,10 +353,21 @@ mod tests {
     fn save_then_load_round_trips_and_leaves_no_temp_file() {
         let dir = TempDir::new("roundtrip");
         let path = dir.0.join("nested").join("settings.json");
-        let settings = Settings { window_position: Some(WindowPosition { x: -30, y: 640 }), paused: true, call_apps: vec!["skype".into()], daily_water_goal_ml: Some(2500), glass_ml: Some(330), strict_mode: true, camera_mode: CameraMode::Sometimes, camera_consent: true, posture_baseline: Some(PostureBaseline { eye_distance: Some(0.1), shoulder_width: 0.4, neck_ratio: 0.5, head_width: Some(0.2) }), camera_suggestion: Some(CameraMode::Always), eyes_interval_minutes: Some(30), hydration_interval_minutes: Some(90), movement_interval_minutes: Some(45), onboarding_done: true };
+        let settings = Settings { window_position: Some(WindowPosition { x: -30, y: 640 }), paused: true, call_apps: vec!["skype".into()], daily_water_goal_ml: Some(2500), glass_ml: Some(330), strict_mode: true, camera_mode: CameraMode::Sometimes, camera_consent: true, posture_baseline: Some(PostureBaseline { eye_distance: Some(0.1), shoulder_width: 0.4, neck_ratio: 0.5, head_width: Some(0.2) }), camera_suggestion: Some(CameraMode::Always), eyes_interval_minutes: Some(30), hydration_interval_minutes: Some(90), movement_interval_minutes: Some(45), onboarding_done: true, window_body: Some(BodyRect { x: 1.0, y: 2.0, width: 3.0, height: 4.0 }) };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);
         assert!(!path.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn a_file_without_a_window_body_loads_and_the_body_round_trips() {
+        let dir = TempDir::new("windowbody");
+        let path = dir.0.join("settings.json");
+        std::fs::write(&path, r#"{"window_position": {"x": 5, "y": 6}}"#).unwrap();
+        assert_eq!(Settings::load(&path).window_body, None);
+        let settings = Settings { window_position: Some(WindowPosition { x: -182, y: 40 }), window_body: Some(BodyRect { x: 182.0, y: 256.0, width: 156.0, height: 154.0 }), ..Settings::default() };
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), settings);
     }
 
     #[test]
