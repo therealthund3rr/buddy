@@ -82,6 +82,12 @@ impl Camera {
         self.state.lock().unwrap().confirm_open(id)
     }
 
+    /// The page's stream for window `id` is open: the window's own time starts now (see `CameraState::stream_started`).
+    pub fn stream_started(&self, id: u64) -> bool {
+        let now = self.now();
+        self.state.lock().unwrap().stream_started(id, now)
+    }
+
     /// Whether the WebView2 camera request may be passed on to WebView2's own prompt.
     pub fn permission_ok(&self) -> bool {
         self.state.lock().unwrap().permission_ok()

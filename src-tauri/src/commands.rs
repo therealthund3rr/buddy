@@ -177,6 +177,12 @@ pub fn camera_confirm_open(id: u64, camera: State<Camera>) -> bool {
     camera.confirm_open(id)
 }
 
+/// The stream of window `id` is open: the window's own time starts now. False means: stop every track at once.
+#[tauri::command]
+pub fn camera_stream_started(id: u64, camera: State<Camera>) -> bool {
+    camera.stream_started(id)
+}
+
 /// The thresholds and the saved baseline the page needs to turn camera numbers into decisions.
 #[tauri::command]
 pub fn get_vision_config(runtime: State<Runtime>, store: State<SettingsStore>) -> Result<VisionConfig, String> {

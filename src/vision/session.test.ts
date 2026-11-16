@@ -5,7 +5,9 @@ import type { Grant } from "./types";
 
 // The page's two outside connections are replaced: the backend calls and the one function that
 // would open the camera. The camera itself is never reachable from this file.
-const invoke = vi.fn(async (..._args: unknown[]) => undefined);
+// `camera_stream_started` answers true (the backend still has the window open) unless a test says otherwise.
+const answerBackend = async (...args: unknown[]): Promise<unknown> => (args[0] === "camera_stream_started" ? true : undefined);
+const invoke = vi.fn(answerBackend);
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 const openStream = vi.fn();
 vi.mock("./stream", () => ({ openStream: (...args: unknown[]) => openStream(...args) }));
@@ -29,7 +31,8 @@ beforeEach(() => {
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("document", { createElement: () => fakeElement() });
   vi.stubGlobal("createImageBitmap", async () => ({ close: vi.fn() }));
-  invoke.mockClear();
+  invoke.mockReset();
+  invoke.mockImplementation(answerBackend);
   openStream.mockReset();
 });
 
@@ -122,6 +125,78 @@ describe("startWindow", () => {
     startWindow({ ...GRANT, sample_count: null, sample_interval_ms: 700, max_ms: 5000 }, deps);
     await vi.advanceTimersByTimeAsync(5100);
     expect(stream.active).toBe(false);
+    expect(endedCalls()).toHaveLength(1);
+  });
+
+  it("starts the time limit when the stream opens, not when the window is granted", async () => {
+    const stream = fakeStream(2);
+    let arrive: (s: FakeStream) => void = () => {};
+    openStream.mockReturnValue(new Promise<FakeStream>((resolve) => (arrive = resolve)));
+    const { deps } = setup();
+    startWindow({ ...GRANT, sample_count: null, sample_interval_ms: 700, max_ms: 12_000 }, deps);
+    await vi.advanceTimersByTimeAsync(10_000); // the permission prompt stays open for 10 s
+    arrive(stream);
+    await vi.advanceTimersByTimeAsync(5000); // 15 s since the grant, 5 s since the stream
+    expect(invoke).toHaveBeenCalledWith("camera_stream_started", { id: 7 });
+    expect(stream.active).toBe(true);
+    await vi.advanceTimersByTimeAsync(7100); // 12 s since the stream
+    expect(stream.active).toBe(false);
+    expect(endedCalls()).toHaveLength(1);
+  });
+
+  it("stops every track at once and takes no sample when the backend says the window is already closed", async () => {
+    const stream = fakeStream(2);
+    openStream.mockResolvedValue(stream);
+    invoke.mockImplementation(async (...args: unknown[]) => (args[0] === "camera_stream_started" ? false : undefined));
+    const { client, deps } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    startWindow(GRANT, deps);
+    await vi.advanceTimersByTimeAsync(20);
+    stream.tracks.forEach((t) => expect(t.stop).toHaveBeenCalled());
+    expect(stream.active).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.analyze).not.toHaveBeenCalled();
+    expect(deps.onMetrics).not.toHaveBeenCalled();
+    expect(endedCalls()).toEqual([["camera_window_ended", { id: 7, samples: 0, failed: true }]]);
+  });
+
+  it("treats a failing camera_stream_started call as a refusal", async () => {
+    const stream = fakeStream(2);
+    openStream.mockResolvedValue(stream);
+    invoke.mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === "camera_stream_started") throw new Error("ipc down");
+      return undefined;
+    });
+    const { client, deps } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    startWindow(GRANT, deps);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(stream.active).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.analyze).not.toHaveBeenCalled();
+  });
+
+  it("does not tell the backend the stream started when the window was cancelled while it was opening", async () => {
+    const stream = fakeStream(2);
+    let arrive: (s: FakeStream) => void = () => {};
+    openStream.mockReturnValue(new Promise<FakeStream>((resolve) => (arrive = resolve)));
+    const { client, deps } = setup();
+    const running = startWindow(GRANT, deps);
+    await flush();
+    running.stop();
+    arrive(stream);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(invoke).not.toHaveBeenCalledWith("camera_stream_started", expect.anything());
+    expect(stream.active).toBe(false);
+    expect(client.analyze).not.toHaveBeenCalled();
+  });
+
+  it("gives up a window whose stream never opens, at the startup limit", async () => {
+    openStream.mockReturnValue(new Promise(() => {}));
+    const { deps } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    startWindow(GRANT, deps);
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(endedCalls()).toHaveLength(1);
   });
 

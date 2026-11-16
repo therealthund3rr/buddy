@@ -24,6 +24,8 @@ const invoke = vi.fn(async (command: string, ..._rest: unknown[]) => {
     if (typeof result === "object" && result !== null && "refuse" in result) return Promise.reject((result as { refuse: string }).refuse);
     return result;
   }
+  // The backend still has the window open: the stream may run.
+  if (command === "camera_stream_started") return true;
   return command === "get_vision_config" ? CONFIG : undefined;
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: [string, ...unknown[]]) => invoke(...args) }));

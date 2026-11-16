@@ -17,6 +17,9 @@ const HAND_RAISED_GAP_MS = 150;
 /** A camera that has not opened after this long is given up on, so a request that never answers cannot hold the window (and every later one) forever. */
 const OPEN_TIMEOUT_MS = 15_000;
 
+/** The backend's startup allowance for a window (state.rs `STARTUP_MAX_SECS`): models, webcam and permission prompt. Its own limit only starts once the stream is open. */
+const STARTUP_MS = 60_000;
+
 /** `openStream`, but it fails after `OPEN_TIMEOUT_MS`. A stream that arrives after that is closed at once. */
 function openWithin(windowId: number): Promise<MediaStream> {
   return new Promise((resolve, reject) => {
@@ -98,8 +101,9 @@ export function startWindow(grant: Grant, deps: Deps): Running {
     });
   }
 
-  // The backend's limit, enforced here too: if its stop message never arrived, this still ends the window.
-  const limit = window.setTimeout(stop, grant.max_ms);
+  // The backend's limits, enforced here too: if its stop message never arrived, this still ends the window.
+  // First the startup allowance; once the stream is open the window's own limit replaces it.
+  let limit = window.setTimeout(stop, STARTUP_MS);
 
   async function run(): Promise<void> {
     try {
@@ -107,6 +111,21 @@ export function startWindow(grant: Grant, deps: Deps): Running {
       if (stopped) return;
       stream = await openWithin(grant.id);
       if (stopped) return;
+      // The backend starts this window's own time now. Anything but a clear yes (it already closed the
+      // window, or the call failed) and the camera must not stay on: every track stops at once.
+      let started = false;
+      try {
+        started = (await invoke<boolean>("camera_stream_started", { id: grant.id })) === true;
+      } catch {
+        started = false;
+      }
+      if (!started) {
+        stopTracks();
+        throw new Error("the backend had already closed this window: the stream was stopped");
+      }
+      if (stopped) return;
+      window.clearTimeout(limit);
+      limit = window.setTimeout(stop, grant.max_ms);
       video = document.createElement("video");
       video.muted = true;
       video.playsInline = true;

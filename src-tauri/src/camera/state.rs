@@ -25,6 +25,9 @@ const SOMETIMES_MAX_SECS: u64 = 12;
 /// minutes left the test webcam stuck after two hours (2026-11-10: no program could open it any more).
 /// A pause, a revoked consent or a change of mode still stop the window at once.
 const ALWAYS_MAX_SECS: u64 = 30 * 60;
+/// A granted window stays open this long while the page loads the models, opens the webcam and the
+/// user answers the permission prompt. Its own limit (`max_ms`) only starts once the stream is open.
+const STARTUP_MAX_SECS: u64 = 60;
 /// "Ogni tanto": 3 samples, 3.5 s apart, after a 1 s warm-up in the page: about 8 s of camera.
 // `pub(crate)`: visible inside this program but not to other crates; the guidelines test needs to read it.
 pub(crate) const SOMETIMES_SAMPLES: u32 = 3;
@@ -110,8 +113,9 @@ pub enum Action {
 enum Phase {
     /// No window open. `next_at` is when the next one opens (`None` = not scheduled yet).
     Idle { next_at: Option<u64> },
-    /// A window was granted. `opened` is set once the page has been allowed to ask for the stream.
-    Active { grant: Grant, mode: Mode, deadline: u64, opened: bool },
+    /// A window was granted. `opened` is set once the page has been allowed to ask for the stream;
+    /// `started` once the stream is really open, and only then does the window's own time run.
+    Active { grant: Grant, mode: Mode, deadline: u64, opened: bool, started: bool },
 }
 
 /// The state shown to the UI.
@@ -345,7 +349,7 @@ impl CameraState {
         };
         let watch_drink = purpose == Purpose::Drink || (purpose == Purpose::Monitoring && self.mode == Mode::Always);
         let grant = Grant { id: self.last_id, max_ms: max_secs * 1000, sample_interval_ms, sample_count, purpose, watch_drink };
-        self.phase = Phase::Active { grant: grant.clone(), mode: self.mode, deadline: now + max_secs, opened: false };
+        self.phase = Phase::Active { grant: grant.clone(), mode: self.mode, deadline: now + STARTUP_MAX_SECS, opened: false, started: false };
         Action::Start(grant)
     }
 
@@ -383,6 +387,24 @@ impl CameraState {
             // `&mut` borrows the phase mutably so `opened` can be flipped in place.
             Phase::Active { grant, opened, .. } if grant.id == id && !*opened => {
                 *opened = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The page reports that the stream of window `id` is open (the camera is on). True once per
+    /// window, only for the open window that was allowed to ask for its stream, and only while the
+    /// startup time has not run out: a page that gets `false` must stop every track at once. From
+    /// here the window lasts its own limit.
+    pub fn stream_started(&mut self, id: u64, now: u64) -> bool {
+        if !self.allowed() {
+            return false;
+        }
+        match &mut self.phase {
+            Phase::Active { grant, deadline, opened: true, started, .. } if grant.id == id && !*started && now < *deadline => {
+                *started = true;
+                *deadline = now + grant.max_ms / 1000;
                 true
             }
             _ => false,
@@ -884,6 +906,7 @@ mod tests {
         s.tick(0, 0.0);
         let grant = started(s.tick(FIRST_DELAY_SECS, 0.0));
         s.confirm_open(grant.id);
+        s.stream_started(grant.id, FIRST_DELAY_SECS);
         let end = FIRST_DELAY_SECS + SOMETIMES_MAX_SECS;
         assert_eq!(s.tick(end - 1, 0.0), Action::Nothing);
         assert_eq!(s.tick(end, 0.0), Action::Stop(grant.id));
@@ -895,9 +918,72 @@ mod tests {
     fn always_renews_the_window_after_the_deadline() {
         let mut s = ready(Mode::Always);
         let first = started(s.tick(0, 0.0));
+        s.confirm_open(first.id);
+        s.stream_started(first.id, 0);
         assert_eq!(s.tick(ALWAYS_MAX_SECS, 0.0), Action::Stop(first.id));
         let second = started(s.tick(ALWAYS_MAX_SECS + 1, 0.0));
         assert_ne!(first.id, second.id);
+    }
+
+    #[test]
+    fn the_window_time_starts_when_the_stream_does() {
+        let mut s = ready(Mode::Off);
+        s.request_calibration(0, 3).unwrap();
+        let grant = started(s.tick(0, 0.0));
+        assert!(s.confirm_open(grant.id));
+        // The page took 20 s to load the models and answer the permission prompt: still open.
+        assert_eq!(s.tick(20, 0.0), Action::Nothing);
+        assert!(s.stream_started(grant.id, 20));
+        // From the start of the stream the window lasts its own limit (15 s), not the startup one.
+        assert_eq!(s.tick(34, 0.0), Action::Nothing);
+        assert_eq!(s.tick(35, 0.0), Action::Stop(grant.id));
+    }
+
+    #[test]
+    fn a_window_that_never_starts_is_stopped_after_the_startup_limit() {
+        let mut s = ready(Mode::Always);
+        let grant = started(s.tick(0, 0.0));
+        assert!(s.confirm_open(grant.id));
+        assert_eq!(s.tick(STARTUP_MAX_SECS - 1, 0.0), Action::Nothing);
+        assert_eq!(s.tick(STARTUP_MAX_SECS, 0.0), Action::Stop(grant.id));
+        assert!(!s.permission_ok());
+    }
+
+    #[test]
+    fn stream_started_counts_once_and_only_for_the_open_window() {
+        let mut s = ready(Mode::Always);
+        let grant = started(s.tick(0, 0.0));
+        assert!(!s.stream_started(grant.id, 1), "not before the page was allowed to open it");
+        assert!(s.confirm_open(grant.id));
+        assert!(!s.stream_started(grant.id + 1, 1), "wrong id");
+        assert!(s.stream_started(grant.id, 1));
+        assert!(!s.stream_started(grant.id, 2), "second start of the same window");
+        // A window the backend already closed (the permission prompt stayed open past the limit).
+        let mut late = ready(Mode::Always);
+        let slow = started(late.tick(0, 0.0));
+        assert!(late.confirm_open(slow.id));
+        assert!(!late.stream_started(slow.id, STARTUP_MAX_SECS), "the startup limit has passed");
+        assert_eq!(late.tick(STARTUP_MAX_SECS, 0.0), Action::Stop(slow.id));
+        assert!(!late.stream_started(slow.id, STARTUP_MAX_SECS + 1), "the window is closed");
+        // No longer allowed: refused.
+        let mut paused = ready(Mode::Always);
+        let g = started(paused.tick(0, 0.0));
+        assert!(paused.confirm_open(g.id));
+        paused.set_paused(true);
+        assert!(!paused.stream_started(g.id, 1));
+    }
+
+    #[test]
+    fn a_renewed_always_window_goes_through_the_same_start() {
+        let mut s = ready(Mode::Always);
+        let first = started(s.tick(0, 0.0));
+        assert!(s.confirm_open(first.id));
+        assert!(s.stream_started(first.id, 0));
+        assert_eq!(s.tick(ALWAYS_MAX_SECS, 0.0), Action::Stop(first.id));
+        let second = started(s.tick(ALWAYS_MAX_SECS + 1, 0.0));
+        assert!(s.confirm_open(second.id));
+        // Not started: the renewed window is held to the startup limit too.
+        assert_eq!(s.tick(ALWAYS_MAX_SECS + 1 + STARTUP_MAX_SECS, 0.0), Action::Stop(second.id));
     }
 
     #[test]

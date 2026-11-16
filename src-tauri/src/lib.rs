@@ -90,6 +90,7 @@ pub fn run() {
             commands::camera_set_consent,
             commands::camera_report_available,
             commands::camera_confirm_open,
+            commands::camera_stream_started,
             commands::camera_window_ended,
             commands::get_vision_config,
             commands::camera_report_metrics,
