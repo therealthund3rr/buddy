@@ -91,8 +91,12 @@ struct Entry {
 struct Open {
     entries: Vec<Entry>,
     bubble_only: bool,
-    /// What the page was told, kept so it can be sent again on request.
+    /// What the page was told, kept so it can be sent again on request. Its `watch_drink` is
+    /// true only once the runtime has confirmed the camera really is watching.
     view: ReminderView,
+    /// The core's wish: this is a water reminder, outside a game or a call. Whoever shows the
+    /// reminder asks the camera for it and confirms the outcome with `confirm_drink_watch`.
+    wants_drink_watch: bool,
 }
 
 pub struct Core {
@@ -187,6 +191,20 @@ impl Core {
         UiState { user_idle: self.user_idle, reminder: self.open.as_ref().map(|o| o.view.clone()) }
     }
 
+    /// The runtime tells whether the camera is really watching for a drink during display
+    /// `display`. Ignored if that display is no longer the open one.
+    pub fn confirm_drink_watch(&mut self, display: u64, watching: bool) {
+        if let Some(open) = self.open.as_mut().filter(|o| o.view.id == display) {
+            open.view.watch_drink = watching;
+        }
+    }
+
+    /// The open reminder as it should be shown again (the emergency exit of a strict break), with
+    /// the core's wish for a drink watch put back. `None` when nothing is open.
+    pub fn reshow(&self) -> Option<ReminderView> {
+        self.open.as_ref().map(|o| ReminderView { watch_drink: o.wants_drink_watch, ..o.view.clone() })
+    }
+
     /// Advances the engine and the scheduler to `now`.
     pub fn tick(&mut self, now: u64, snapshot: &ActivitySnapshot, paused: bool) -> TickOutput {
         // The camera's latest presence result, if fresh, corrects what the input alone says about being away.
@@ -228,6 +246,8 @@ impl Core {
                 };
                 let offers_stretch = self.stretch_available && entries.iter().any(|e| e.kind == ReminderKind::Movement);
                 self.displays += 1;
+                // Not during a game or a call: the camera would add load for nothing urgent.
+                let wants_drink_watch = !shown.bubble_only && entries.iter().any(|e| e.kind == ReminderKind::Hydration);
                 let view = ReminderView {
                     id: self.displays,
                     text: shown.text,
@@ -236,11 +256,12 @@ impl Core {
                     insistent,
                     offers_stretch,
                     postpone_minutes: self.postpone_minutes,
-                    // Not during a game or a call: the camera would add load for nothing urgent.
-                    watch_drink: !shown.bubble_only && entries.iter().any(|e| e.kind == ReminderKind::Hydration),
+                    watch_drink: wants_drink_watch,
                     break_seconds: entries.iter().any(|e| e.kind == ReminderKind::Eyes).then_some(self.eyes_break_secs),
                 };
-                self.open = Some(Open { entries, bubble_only: shown.bubble_only, view: view.clone() });
+                // The copy kept for later says "not watching" until the runtime confirms it.
+                let saved = ReminderView { watch_drink: false, ..view.clone() };
+                self.open = Some(Open { entries, bubble_only: shown.bubble_only, view: saved, wants_drink_watch });
                 TickOutput { show: Some(view), hide: false, user_idle }
             }
             None => {
@@ -860,6 +881,31 @@ mod tests {
         assert_eq!((entry.kind, entry.value, entry.label), (EventKind::Drink, Some(250.0), "hydration_seen"));
         assert!(closed, "the reminder asked only for water");
         assert!(c.ui_state().reminder.is_none());
+    }
+
+    #[test]
+    fn the_saved_view_says_watching_only_after_the_runtime_confirms_it() {
+        let mut c = Core::new(&guidelines(), IntervalOverrides { hydration_minutes: Some(30), ..IntervalOverrides::default() }, 0);
+        c.tick(eyes(), &desk(), false);
+        c.respond(Response::Done, GLASS, eyes() + 1);
+        let show = c.tick(30 * MIN, &desk(), false).show.expect("water due");
+        assert!(show.watch_drink, "the core wishes for the watch");
+        assert!(!c.ui_state().reminder.unwrap().watch_drink, "nothing is watching yet");
+        c.confirm_drink_watch(show.id + 1, true);
+        assert!(!c.ui_state().reminder.unwrap().watch_drink, "a wrong id changes nothing");
+        c.confirm_drink_watch(show.id, true);
+        assert!(c.ui_state().reminder.unwrap().watch_drink);
+    }
+
+    #[test]
+    fn reshow_carries_the_wish_again() {
+        let mut c = Core::new(&guidelines(), IntervalOverrides { hydration_minutes: Some(30), ..IntervalOverrides::default() }, 0);
+        c.tick(eyes(), &desk(), false);
+        c.respond(Response::Done, GLASS, eyes() + 1);
+        let show = c.tick(30 * MIN, &desk(), false).show.expect("water due");
+        c.confirm_drink_watch(show.id, false);
+        assert!(!c.ui_state().reminder.unwrap().watch_drink);
+        assert!(c.reshow().expect("a reminder is open").watch_drink, "the wish is back for whoever shows it again");
     }
 
     #[test]

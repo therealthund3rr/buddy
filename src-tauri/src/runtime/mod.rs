@@ -6,7 +6,7 @@
 mod core;
 mod progress;
 
-use self::core::{Core, LogEntry};
+use self::core::{Core, LogEntry, ReminderView};
 pub use self::core::UiState;
 use crate::activity::{self, ActivitySource};
 use crate::camera::metrics::{CameraReport, VisionConfig};
@@ -295,12 +295,29 @@ pub fn end_break(app: &AppHandle, id: Option<u64>, outcome: Outcome) {
         Outcome::EmergencyExit => {
             // The reminder is still open in the core but nothing shows it: offer it again as the
             // normal bubble, so the user answers it (or not) there.
-            if let Ok(UiState { reminder: Some(view), .. }) = runtime.ui_state() {
-                let _ = app.emit("reminder-show", view);
+            // `reshow` carries the core's wish for a drink watch again; `show_bubble` asks the camera.
+            let view = runtime.live().ok().and_then(|live| live.core.lock().unwrap().reshow());
+            if let Some(view) = view {
+                show_bubble(app, view);
             }
         }
         Outcome::Withdrawn => {}
     }
+}
+
+/// The one place that shows a reminder in the bubble. A water reminder asks for the drink watch
+/// ("ti guardo"): the camera answers whether it can look, the core is told, and the page only
+/// says "watching" when that is true.
+fn show_bubble(app: &AppHandle, mut view: ReminderView) {
+    let display = view.id;
+    // The camera watches for the drink only if the user's camera choice allows it.
+    view.watch_drink = view.watch_drink && crate::camera::watch_drink(app);
+    let watching = view.watch_drink;
+    // `if let Ok(..)`: with no live runtime there is no core to tell, and nothing to show either.
+    if let Ok(live) = app.state::<Runtime>().live() {
+        live.core.lock().unwrap().confirm_drink_watch(display, watching);
+    }
+    let _ = app.emit("reminder-show", view);
 }
 
 /// The pause toggle changed. Pausing withdraws the open reminder at once, here in the backend, and
@@ -364,7 +381,7 @@ pub fn start(app: &AppHandle) {
             if out.show.is_some() || out.hide {
                 crate::camera::end_drink_watch(&app);
             }
-            if let Some(mut view) = out.show {
+            if let Some(view) = out.show {
                 // Strict mode covers the screen only for a stretch break with nothing big in front;
                 // otherwise (or if the overlays cannot open) it is the normal bubble.
                 // `paused` is read again here: the user may have paused since the tick began, and a paused app opens no overlay.
@@ -372,9 +389,7 @@ pub fn start(app: &AppHandle) {
                 let strict = policy::presentation(settings.strict_mode, paused_now, view.bubble_only, view.offers_stretch, overlay::monitor_count(&app))
                     == Presentation::Overlay;
                 if !(strict && runtime.start_break(&app)) {
-                    // A water reminder: the camera watches for the drink, if the user's camera choice allows it.
-                    view.watch_drink = view.watch_drink && crate::camera::watch_drink(&app);
-                    let _ = app.emit("reminder-show", view);
+                    show_bubble(&app, view);
                 }
             } else if out.hide {
                 let _ = app.emit("reminder-hide", ());
