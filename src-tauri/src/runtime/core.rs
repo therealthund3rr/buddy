@@ -120,8 +120,9 @@ pub struct Core {
     posture_seen: VecDeque<(u64, bool)>,
     posture_sustained_secs: u64,
     posture_sustained_share: f64,
-    /// When the camera last saw a drink, and how long until the next one counts.
-    last_seen_drink: Option<u64>,
+    /// When the last drink was counted, by a button or by the camera, and how long until the
+    /// camera counts another one (more sips of the same glass are not a new drink).
+    last_drink: Option<u64>,
     seen_drink_gap_secs: u64,
 }
 
@@ -166,7 +167,7 @@ impl Core {
             posture_seen: VecDeque::new(),
             posture_sustained_secs: u64::from(guidelines.camera.posture_sustained_seconds),
             posture_sustained_share: guidelines.camera.posture_sustained_share,
-            last_seen_drink: None,
+            last_drink: None,
             seen_drink_gap_secs: u64::from(guidelines.rules.hydration.seen_drink_gap_seconds),
         }
     }
@@ -281,6 +282,9 @@ impl Core {
                 Response::Postpone => (EventKind::Postponed, None),
                 Response::Ignore => (EventKind::Ignored, None),
             };
+            if event == EventKind::Drink {
+                self.last_drink = Some(now);
+            }
             logs.push(LogEntry { kind: event, rule_id: Some(entry.id), value, label: label(kind) });
             repeated |= entry.postponements + 1 >= self.postponements_before_tone_change;
         }
@@ -311,6 +315,8 @@ impl Core {
     /// The user drank without being asked ("Ho bevuto"): restarts the hydration interval and
     /// returns the row to log.
     pub fn drink(&mut self, glass_ml: u32, now: u64) -> LogEntry {
+        // The camera must not count this same glass again a moment later.
+        self.last_drink = Some(now);
         let dropped = self.engine.satisfy(ReminderKind::Hydration, now);
         if let (Some(id), Some(open)) = (dropped, self.open.as_mut()) {
             // The open display no longer owes an answer for hydration (so a later "Fatto" will not log a second drink).
@@ -324,10 +330,9 @@ impl Core {
     /// hides the bubble. A merged display ("bevi e guarda lontano") stays open for the rest.
     /// `None` when the last seen drink is too recent: more sips of the same drink, counted already.
     pub fn drink_seen(&mut self, glass_ml: u32, now: u64) -> Option<(LogEntry, bool)> {
-        if self.last_seen_drink.is_some_and(|last| now.saturating_sub(last) < self.seen_drink_gap_secs) {
+        if self.last_drink.is_some_and(|last| now.saturating_sub(last) < self.seen_drink_gap_secs) {
             return None;
         }
-        self.last_seen_drink = Some(now);
         let mut entry = self.drink(glass_ml, now);
         entry.label = "hydration_seen";
         let answered = self.open.as_ref().is_some_and(|o| o.entries.is_empty());
@@ -1028,6 +1033,55 @@ mod tests {
         let answered = c.respond(Response::Done, GLASS, 30 * MIN + 10).unwrap();
         let kinds: Vec<EventKind> = answered.logs.iter().map(|l| l.kind).collect();
         assert!(kinds.contains(&EventKind::Drink) && kinds.contains(&EventKind::MovementBreak), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_drink_seen_right_after_fatto_on_a_water_reminder_is_the_same_drink() {
+        let gap = u64::from(guidelines().rules.hydration.seen_drink_gap_seconds);
+        // Water every 30 min: eyes alone at 20, water alone at 30.
+        let mut c = Core::new(&guidelines(), IntervalOverrides { hydration_minutes: Some(30), ..IntervalOverrides::default() }, 0);
+        c.tick(eyes(), &desk(), false).show.expect("eyes due");
+        c.respond(Response::Done, GLASS, eyes() + 1);
+        let t = 30 * MIN;
+        let view = c.tick(t, &desk(), false).show.expect("water due");
+        assert!(view.watch_drink);
+        let answered = c.respond(Response::Done, GLASS, t).unwrap();
+        assert!(answered.logs.iter().any(|l| l.kind == EventKind::Drink));
+        assert!(c.drink_seen(GLASS, t + 30).is_none(), "the camera sees the drink that Fatto already counted");
+        assert!(c.drink_seen(GLASS, t + gap).is_some(), "after the gap it is a new drink");
+    }
+
+    #[test]
+    fn a_drink_seen_right_after_ho_bevuto_is_the_same_drink() {
+        let gap = u64::from(guidelines().rules.hydration.seen_drink_gap_seconds);
+        let mut c = core();
+        let t = 1000;
+        c.drink(GLASS, t);
+        assert!(c.drink_seen(GLASS, t + 30).is_none(), "the camera sees the drink the button counted");
+        assert!(c.drink_seen(GLASS, t + gap).is_some(), "after the gap it is a new drink");
+    }
+
+    #[test]
+    fn ho_bevuto_after_a_seen_drink_still_counts() {
+        let mut c = core();
+        assert!(c.drink_seen(GLASS, 1000).is_some());
+        // An explicit tap is always counted, whatever the camera saw a moment ago.
+        let entry = c.drink(GLASS, 1010);
+        assert_eq!((entry.kind, entry.value), (EventKind::Drink, Some(250.0)));
+    }
+
+    #[test]
+    fn a_drink_seen_while_stretching_is_neither_counted_again_nor_asked_again() {
+        let mut c = water_and_movement_core();
+        let view = c.tick(30 * MIN, &desk(), false).show.expect("water + movement merged");
+        assert!(view.watch_drink);
+        let (_, closed) = c.drink_seen(GLASS, 30 * MIN + 20).expect("the camera sees a drink during the session");
+        assert!(!closed, "the movement part is still open");
+        let answered = c.complete_stretch(GLASS, 30 * MIN + 80);
+        let kinds: Vec<EventKind> = answered.logs.iter().map(|l| l.kind).collect();
+        assert!(!kinds.contains(&EventKind::Drink), "the drink was counted already: {kinds:?}");
+        let next = c.tick(30 * MIN + 85, &desk(), false).show;
+        assert!(next.is_none(), "the water is not asked again: {:?}", next.map(|v| v.text));
     }
 
     #[test]
