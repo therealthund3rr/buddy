@@ -55,10 +55,13 @@ pub fn camera_report_drink(app: AppHandle, camera: State<Camera>, runtime: State
     Ok(Some(progress))
 }
 
-/// "Ho bevuto": logs one glass and returns today's updated progress.
+/// "Ho bevuto": logs one glass and returns today's updated progress. Stops a drink watch too: with
+/// the water counted there is nothing left to look for, and the camera must not stay on without a reason.
 #[tauri::command]
-pub fn drink_now(runtime: State<Runtime>, store: State<SettingsStore>) -> Result<Progress, String> {
-    runtime.drink(&store.get())
+pub fn drink_now(app: AppHandle, runtime: State<Runtime>, store: State<SettingsStore>) -> Result<Progress, String> {
+    let progress = runtime.drink(&store.get())?;
+    camera::end_drink_watch(&app);
+    Ok(progress)
 }
 
 /// Today's water against the daily goal (shown when the mascot is clicked).
