@@ -81,19 +81,36 @@ impl Settings {
         IntervalOverrides { eyes_minutes: self.eyes_interval_minutes, hydration_minutes: self.hydration_interval_minutes, movement_minutes: self.movement_interval_minutes }
     }
 
-    /// Reads settings from `path`. A missing file gives defaults; a file that cannot be parsed
-    /// is renamed to `*.corrupt` (so nothing is lost) and defaults are used. Never fails.
+    /// Reads `path` and says what happened. Only a file that is really not there is `Missing`;
+    /// a file that cannot be parsed is renamed to `*.corrupt` (so nothing is lost) and reported
+    /// as `Corrupt`; any other read error (locked, no permission, a folder in the way) is `Unreadable`.
     // `&Path` borrows the path: we only read it, so the caller keeps ownership.
-    pub fn load(path: &Path) -> Settings {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Settings::default();
+    pub fn read(path: &Path) -> Loaded {
+        // Raw bytes, so a file with broken UTF-8 counts as corrupt, not as unreadable.
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            // `ErrorKind` is the kind of failure; `NotFound` is the only one that means "no file yet".
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Missing,
+            Err(_) => return Loaded::Unreadable,
         };
-        match serde_json::from_str(&text) {
-            Ok(settings) => settings,
+        match serde_json::from_slice(&bytes) {
+            Ok(settings) => Loaded::Read(settings),
             Err(_) => {
                 let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
-                Settings::default()
+                Loaded::Corrupt
             }
+        }
+    }
+
+    /// Settings from `path`, or defaults when there is nothing usable. Never fails.
+    /// (`SettingsStore` uses `read` instead, because it must know *why* it got defaults,
+    /// so only the tests call this one: `cfg(test)` keeps it out of the real build.)
+    #[cfg(test)]
+    pub fn load(path: &Path) -> Settings {
+        // `match` must cover every variant of the enum; `_` stands for all the others.
+        match Settings::read(path) {
+            Loaded::Read(settings) => settings,
+            _ => Settings::default(),
         }
     }
 
@@ -110,17 +127,48 @@ impl Settings {
     }
 }
 
+/// What reading the settings file gave. The difference matters: only `Missing` and `Corrupt`
+/// mean there is nothing worth keeping; `Unreadable` means the file may be fine and must not be replaced.
+// An enum is a value that is exactly one of several variants; `Read` carries data along with it.
+#[derive(Debug)]
+pub enum Loaded {
+    Read(Settings),
+    Missing,
+    Corrupt,
+    Unreadable,
+}
+
+/// How many times `open` tries a file it cannot read, and the pause between tries (a virus
+/// scanner or a sync tool may hold the file for a moment). Technical values, not health values.
+const READ_ATTEMPTS: u32 = 3;
+const READ_RETRY_MS: u64 = 100;
+
 /// Settings shared across threads (tray callbacks, commands) plus the file they live in.
 pub struct SettingsStore {
     path: PathBuf,
     // `Mutex` lets only one thread touch the value at a time; `lock()` waits for its turn.
     current: Mutex<Settings>,
+    // True when the file existed but could not be read at start-up: `current` is then only
+    // defaults, and the file must be read again (never overwritten blindly) before the first save.
+    file_unread: Mutex<bool>,
 }
 
 impl SettingsStore {
     pub fn open(path: PathBuf) -> SettingsStore {
-        let current = Mutex::new(Settings::load(&path));
-        SettingsStore { path, current }
+        let mut loaded = Settings::read(&path);
+        for _ in 1..READ_ATTEMPTS {
+            if !matches!(loaded, Loaded::Unreadable) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(READ_RETRY_MS));
+            loaded = Settings::read(&path);
+        }
+        let file_unread = matches!(loaded, Loaded::Unreadable);
+        let settings = match loaded {
+            Loaded::Read(settings) => settings,
+            Loaded::Missing | Loaded::Corrupt | Loaded::Unreadable => Settings::default(),
+        };
+        SettingsStore { path, current: Mutex::new(settings), file_unread: Mutex::new(file_unread) }
     }
 
     pub fn get(&self) -> Settings {
@@ -129,15 +177,29 @@ impl SettingsStore {
 
     /// Applies `change` to the settings and saves them. Returns the updated settings.
     /// The change is made on a copy and committed only if saving succeeds, so memory never
-    /// disagrees with the file.
+    /// disagrees with the file. If the file could not be read at start-up it is read again first:
+    /// when it is still unreadable this fails and writes nothing, so the real file is never lost.
     // `impl FnOnce(&mut Settings)`: accepts any closure that gets a mutable borrow of the
     // settings and runs once, so callers write `store.update(|s| s.paused = true)`.
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
         let mut guard = self.current.lock().expect("settings lock poisoned");
+        let mut file_unread = self.file_unread.lock().expect("settings lock poisoned");
         let mut next = guard.clone();
+        if *file_unread {
+            match Settings::read(&self.path) {
+                // The file is readable now: the change goes on top of what it really contains.
+                Loaded::Read(from_file) => next = from_file,
+                // Nothing worth keeping on disk: the in-memory settings are the right base.
+                Loaded::Missing | Loaded::Corrupt => {}
+                Loaded::Unreadable => {
+                    return Err(std::io::Error::other("il file delle impostazioni non si riesce a leggere: non lo sovrascrivo"));
+                }
+            }
+        }
         change(&mut next);
         next.save(&self.path)?;
         *guard = next.clone();
+        *file_unread = false;
         Ok(next)
     }
 }
@@ -302,5 +364,75 @@ mod tests {
         let store = SettingsStore::open(blocker.join("settings.json"));
         assert!(store.update(|s| s.paused = true).is_err());
         assert!(!store.get().paused);
+    }
+
+    // A folder where the file should be gives a read error that is not "not found", on every system.
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_overwritten() {
+        let dir = TempDir::new("unreadable");
+        let path = dir.0.join("settings.json");
+        std::fs::create_dir(&path).unwrap();
+        let store = SettingsStore::open(path.clone());
+        assert!(store.update(|s| s.paused = true).is_err());
+        assert!(path.is_dir());
+        assert!(!path.with_extension("json.tmp").exists());
+        assert!(!store.get().paused);
+    }
+
+    #[test]
+    fn a_file_that_becomes_readable_is_adopted_before_the_first_save() {
+        let dir = TempDir::new("adopted");
+        let path = dir.0.join("settings.json");
+        std::fs::create_dir(&path).unwrap();
+        let store = SettingsStore::open(path.clone());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, r#"{"camera_consent": true}"#).unwrap();
+        let updated = store.update(|s| s.glass_ml = Some(300)).unwrap();
+        assert!(updated.camera_consent);
+        assert_eq!(updated.glass_ml, Some(300));
+        let on_disk = Settings::load(&path);
+        assert!(on_disk.camera_consent);
+        assert_eq!(on_disk.glass_ml, Some(300));
+        // Once the file has been read and saved, the store no longer re-reads it.
+        assert_eq!(store.get(), on_disk);
+    }
+
+    #[test]
+    fn a_missing_file_still_gives_defaults_and_saves() {
+        let dir = TempDir::new("missing-save");
+        let path = dir.0.join("settings.json");
+        let store = SettingsStore::open(path.clone());
+        assert_eq!(store.get(), Settings::default());
+        store.update(|s| s.glass_ml = Some(250)).unwrap();
+        assert_eq!(Settings::load(&path).glass_ml, Some(250));
+    }
+
+    #[test]
+    fn read_tells_missing_corrupt_unreadable_and_good_files_apart() {
+        let dir = TempDir::new("read-kinds");
+        let path = dir.0.join("settings.json");
+        assert!(matches!(Settings::read(&path), Loaded::Missing));
+        std::fs::write(&path, r#"{"paused": true}"#).unwrap();
+        assert!(matches!(Settings::read(&path), Loaded::Read(s) if s.paused));
+        std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
+        assert!(matches!(Settings::read(&path), Loaded::Corrupt));
+        assert!(dir.0.join("settings.json.corrupt").exists());
+        let folder = dir.0.join("folder.json");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(matches!(Settings::read(&folder), Loaded::Unreadable));
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn a_file_that_turns_corrupt_after_start_up_is_set_aside_and_the_save_goes_ahead() {
+        let dir = TempDir::new("unread-then-corrupt");
+        let path = dir.0.join("settings.json");
+        std::fs::create_dir(&path).unwrap();
+        let store = SettingsStore::open(path.clone());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+        store.update(|s| s.paused = true).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.0.join("settings.json.corrupt")).unwrap(), "{ not json");
+        assert!(Settings::load(&path).paused);
     }
 }
